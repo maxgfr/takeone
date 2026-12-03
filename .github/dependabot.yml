@@ -1,0 +1,29 @@
+# Dependency updates. A new version is only proposed three days after it is published (security
+# updates are not delayed), so a compromised release has time to be noticed and pulled.
+version: 2
+
+updates:
+  # package.json and bun.lock, pqbox included.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
