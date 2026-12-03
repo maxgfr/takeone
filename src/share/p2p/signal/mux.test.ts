@@ -18,10 +18,10 @@ const CONFIG: SignalConfig = {
 const SDP = "v=0\r\no=- 46117 2 IN IP4 127.0.0.1\r\ns=-\r\na=fingerprint:sha-256 0A:1B:2C\r\n";
 
 async function peer(key: Uint8Array, config = CONFIG) {
-  const identity = await createIdentity();
+  const identity = createIdentity();
   const got: { msg: SignalMessage; via: TransportName }[] = [];
   const s = new RoomSignaling(
-    { secrets: await deriveRoomSecrets(key), identity, config },
+    { secrets: deriveRoomSecrets(key), identity, config },
     { onMessage: (msg, via) => got.push({ msg, via }), onStatus: () => {} },
   );
   await s.start();
@@ -52,7 +52,7 @@ describe("room signaling", () => {
     const b = await peer(key);
     const intruder = await peer(newRoomKey());
     await wait(150);
-    await a.s.send({ kind: "offer", to: "eeeeeeeeeeeeeeeeeeee", sdp: SDP });
+    await a.s.send({ kind: "offer", to: "e".repeat(64), sdp: SDP });
     await intruder.s.send({ kind: "hello" });
     await wait(200);
     expect(b.got).toEqual([]);

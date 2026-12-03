@@ -13,7 +13,6 @@
         "@huggingface/transformers": "4.3.1",
         "@jitsi/rnnoise-wasm": "0.2.1",
         "@noble/curves": "2.4.0",
-        "@noble/hashes": "2.4.0",
         "@preact/signals": "2.11.3",
         "ai": "7.0.152",
         "gifenc": "1.0.3",
@@ -21,6 +20,7 @@
         "llm-models": "1.13.0",
         "mediabunny": "1.62.1",
         "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
+        "pqbox": "^1",
         "preact": "10.29.8",
         "zod": "4.6.7",
       },
@@ -402,6 +402,8 @@
     "playwright": ["playwright@1.64.1", "", { "dependencies": { "playwright-core": "1.64.1" }, "bin": { "playwright": "cli.js" } }, "sha512-HCrVhHr5QQuwYoswEUGTb7gGp522yflbv/ST8nF4sFWGuLjQCt17Q/EubpGGSNKYn1tsTCPZxqHhHCfVURu7UA=="],
 
     "playwright-core": ["playwright-core@1.64.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-BC4s8y6SEVA6Q1rSxZTto8hI1KUI3xXlHGZgvGqP4IqPdI/a6FX9H29IDNz7vKo9l21b6LfYosScPL6M3xxyDQ=="],
+
+    "pqbox": ["pqbox@1.0.0", "", {}, "sha512-yi1m994qSBNbCzeWIxOcxwsg2ZVBI0HV7GD5LKNU8P0L8U0SkwQaZpWL86bwcKZAFaQnZMUocFI2eARrk86jrA=="],
 
     "preact": ["preact@10.29.8", "", { "peerDependencies": { "preact-render-to-string": ">=5" }, "optionalPeers": ["preact-render-to-string"] }, "sha512-ej2aVZ+vZ8WO7tvlQWRM9N63A0KzF9q4mWJfDUHgYaIofWY9hu74QdnQrjoPMmZi2/nZ5gN0bJCQF49xQqx09Q=="],
 

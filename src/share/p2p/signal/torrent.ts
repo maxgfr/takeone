@@ -7,6 +7,10 @@
  *   - direct    → an `answer` with `to_peer_id` (routed to that peer only).
  * ICE is gathered before sending (non-trickle), so one message is enough.
  *
+ * The tracker protocol wants a 20-character peer_id: ours is the first 20
+ * characters of our peer id, which is enough to route (envelopes are
+ * authenticated inside, whoever the tracker delivers them to).
+ *
  * Copied from veil (github.com/maxgfr/veil, MIT), src/signal/torrent.ts.
  */
 import { randomBytes, toB64u } from "../crypto/bytes";
@@ -24,6 +28,17 @@ import {
 export { DEFAULT_TRACKERS } from "./defaults";
 
 const FANOUT = 10;
+/**
+ * Caps the size of one broadcast announce: an envelope carries a composite signature and key
+ * (~10 KB), so a broadcast sends fewer copies rather than one ~100 KB frame.
+ */
+const MAX_BROADCAST_BYTES = 60_000;
+const TRACKER_ID_LENGTH = 20;
+
+/** The tracker peer_id for a peer id. */
+export function trackerId(peerId: string): string {
+  return peerId.slice(0, TRACKER_ID_LENGTH);
+}
 const REANNOUNCE_MS = 50_000;
 
 /** The tracker protocol carries binary ids as latin1 strings. */
@@ -61,15 +76,18 @@ export class TorrentTransport implements SignalTransport {
   private closed = false;
   private readonly WS: WebSocketCtor;
   private readonly interval: ReturnType<typeof setInterval>;
+  /** Our tracker peer_id, so answers can be routed to us. */
+  private readonly peerId: string;
 
   constructor(
     urls: string[],
-    /** 20-char peer id, also used as the tracker peer_id so answers can be routed. */
-    private readonly peerId: string,
+    /** Our peer id (at least 20 characters). */
+    peerId: string,
     private readonly handlers: TransportHandlers,
     opts: TorrentOptions = {},
   ) {
-    if (peerId.length !== 20) throw new Error("tracker peer_id must be 20 chars");
+    if (peerId.length < TRACKER_ID_LENGTH) throw new Error("peer id too short for a tracker");
+    this.peerId = trackerId(peerId);
     this.WS = opts.WebSocket ?? WebSocket;
     this.trackers = [...new Set(urls)].map((url) => ({
       url,
@@ -177,12 +195,13 @@ export class TorrentTransport implements SignalTransport {
           action: "announce",
           info_hash: hash,
           peer_id: this.peerId,
-          to_peer_id: to,
+          to_peer_id: trackerId(to),
           offer_id: toB64u(randomBytes(15)),
           answer: { type: "answer", sdp: wire },
         });
       } else {
-        const offers = Array.from({ length: FANOUT }, () => ({
+        const copies = Math.max(1, Math.min(FANOUT, Math.floor(MAX_BROADCAST_BYTES / wire.length)));
+        const offers = Array.from({ length: copies }, () => ({
           offer_id: toB64u(randomBytes(15)),
           offer: { type: "offer", sdp: wire },
         }));
@@ -190,7 +209,7 @@ export class TorrentTransport implements SignalTransport {
           action: "announce",
           info_hash: hash,
           peer_id: this.peerId,
-          numwant: FANOUT,
+          numwant: copies,
           offers,
         });
       }

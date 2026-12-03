@@ -2,24 +2,25 @@
  * The token at the end of a share link (`#/watch/<token>`): what a viewer
  * needs to find and trust the author's tab, and nothing else.
  *
- *   token = base64url( version(1) || room key(32) || host peer id(10) )
+ *   token = base64url( version(1) || room key(32) || host peer id(32) )
  *
- * The room key opens the signaling envelopes; the host's peer id pins who may
- * send the video (anyone else holding the link is just another viewer). It
+ * The room key opens the signaling envelopes; the host's peer id (the SHA-256
+ * fingerprint of its pqbox-max signing key) pins who may send the video
+ * (anyone else holding the link is just another viewer). It
  * lives in the URL fragment, which browsers never send to a server.
  */
 import { type Bytes, concat, fromB64u, fromHex, toB64u, toHex } from "./crypto/bytes";
-import { isPeerId } from "./crypto/identity";
+import { isPeerId, PEER_ID_BYTES } from "./crypto/identity";
 import { ROOM_KEY_BYTES } from "./crypto/room";
 
-const VERSION = 1;
-const HOST_BYTES = 10;
+const VERSION = 2;
+const HOST_BYTES = PEER_ID_BYTES;
 const TOKEN_BYTES = 1 + ROOM_KEY_BYTES + HOST_BYTES;
 export const TOKEN_LENGTH = Math.ceil((TOKEN_BYTES * 4) / 3);
 
 export interface RoomToken {
   key: Bytes;
-  /** The host's peer id (20 hex characters). */
+  /** The host's peer id (64 hex characters). */
   host: string;
 }
 

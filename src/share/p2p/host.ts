@@ -111,7 +111,8 @@ export async function hostVideo(opts: HostOptions): Promise<HostHandle> {
   const rtcConfig: RTCConfiguration = { iceServers: opts.iceServers ?? net.iceServers };
 
   const key = newRoomKey();
-  const [identity, secrets] = await Promise.all([createIdentity(), deriveRoomSecrets(key)]);
+  const identity = createIdentity();
+  const secrets = deriveRoomSecrets(key);
   const link = watchLink(opts.appUrl, encodeToken({ key, host: identity.peerId }));
 
   const records = new Map<string, ViewerRecord>();

@@ -6,18 +6,8 @@
  * The editor's Share menu opens it (inside a Modal or a side sheet).
  */
 import { useEffect, useRef, useState } from "preact/hooks";
-import {
-  formatBytes,
-  formatTime,
-  type HostHandle,
-  type HostStatus,
-  hostVideo,
-  summarize,
-  type TransportStatus,
-  type VideoMeta,
-  type ViewerState,
-  viewerLabel,
-} from "../share/p2p";
+import type { HostHandle, HostStatus, TransportStatus, VideoMeta, ViewerState } from "../share/p2p";
+import { formatBytes, formatTime, summarize, viewerLabel } from "../share/p2p/stats";
 import { Button, copyText, errorText, IconButton, toast } from "./ui";
 
 function appUrl(): string {
@@ -148,7 +138,11 @@ export function LivePanel({
     let handle: HostHandle | null = null;
     let cancelled = false;
     const meta = shared.current;
-    hostVideo({ file, meta, appUrl: appUrl(), onViewers: setViewers, onStatus: setStatus })
+    // Loaded on demand: the share code carries pqbox's WebAssembly module.
+    import("../share/p2p/host")
+      .then(({ hostVideo }) =>
+        hostVideo({ file, meta, appUrl: appUrl(), onViewers: setViewers, onStatus: setStatus }),
+      )
       .then((h) => {
         if (cancelled) h.stop();
         else {

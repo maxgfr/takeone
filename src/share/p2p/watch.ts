@@ -354,10 +354,8 @@ export function watchVideo(token: string, h: WatchHandlers, net: NetOptions = {}
 
   void (async () => {
     try {
-      const [identity, secrets] = await Promise.all([
-        createIdentity(),
-        deriveRoomSecrets(room.key),
-      ]);
+      const identity = createIdentity();
+      const secrets = deriveRoomSecrets(room.key);
       if (closed) return;
       const s = new RoomSignaling(
         {

@@ -7,6 +7,7 @@
  * Adapted from veil (github.com/maxgfr/veil, MIT), src/signal/mux.ts, without
  * the manual (copy-paste) transport.
  */
+import { PEER_ID_LENGTH } from "../crypto/identity";
 import type { RoomSecrets } from "../crypto/room";
 import { utcDay } from "../crypto/room";
 import { EnvelopeOpener, type EnvelopeSigner, type Outgoing, sealEnvelope } from "./envelope";
@@ -78,8 +79,9 @@ export class SignalMux {
   }
 
   private deliver(wire: string, topic: Uint8Array, via: TransportName): void {
-    // The sealed part starts with a random nonce, so its prefix identifies the envelope.
-    const key = `${topic[0]}:${topic[1]}:${wire.slice(0, 60)}`;
+    // The sealed part starts with a short header and a random 24-byte nonce, so the sender id
+    // and the first 48 characters after it identify the envelope.
+    const key = `${topic[0]}:${topic[1]}:${wire.slice(0, PEER_ID_LENGTH + 1 + 48)}`;
     const now = Date.now();
     if (this.seen.has(key)) return;
     this.seen.set(key, now);
@@ -160,11 +162,10 @@ export class RoomSignaling {
     const day = utcDay(this.now());
     if (day !== this.day) {
       const { secrets } = this.opts;
-      const [today, yesterday] = await Promise.all([secrets.topic(day), secrets.topic(day - 1)]);
       if (this.stopped) return;
-      if (this.day >= 0) this.mux.leave(await secrets.topic(this.day - 1));
-      this.mux.join(today);
-      this.mux.join(yesterday);
+      if (this.day >= 0) this.mux.leave(secrets.topic(this.day - 1));
+      this.mux.join(secrets.topic(day));
+      this.mux.join(secrets.topic(day - 1));
       this.day = day;
     }
     const msToMidnight = (day + 1) * 86_400_000 - this.now();
@@ -181,7 +182,7 @@ export class RoomSignaling {
   }
 
   async send(out: Outgoing): Promise<SignalMessage> {
-    const topic = await this.opts.secrets.topic(utcDay(this.now()));
+    const topic = this.opts.secrets.topic(utcDay(this.now()));
     const { wire, message } = await sealEnvelope(
       this.opts.secrets.sigKey,
       topic,

@@ -54,7 +54,7 @@ The sound is cleaned up on export: noise removed with RNNoise, the voice levelle
 | Compositor    | One canvas function draws any instant of the edit, for the preview and every export, at any size and shape.                                                                                                             |
 | Transcription | [llm-connect](https://github.com/maxgfr/llm-models/tree/main/packages/llm-connect): NVIDIA Parakeet or Canary (onnxruntime-web) or Whisper (transformers.js) in a worker, on several threads; or your provider's model. |
 | Exports       | WebCodecs through mediabunny (H.264/HEVC + AAC/Opus, VP9/AV1 + Opus), gifenc for GIFs.                                                                                                                                  |
-| Live links    | WebRTC data channels; peers find each other through public Nostr relays and WebTorrent trackers, every signaling message sealed with a key that only lives in the link's fragment.                                      |
+| Live links    | WebRTC data channels; peers meet via public Nostr relays and WebTorrent trackers; signaling is sealed and signed with post-quantum [pqbox](https://github.com/maxgfr/pqbox), keyed by the link's fragment.              |
 | AI            | Bring your own key (or a local OpenAI-compatible server such as Ollama); calls go straight from the browser to the provider. The key is encrypted at rest under a non-extractable WebCrypto key.                        |
 | Storage       | Projects in IndexedDB, media in OPFS. Nothing leaves the device unless you export it, share it, or send audio and text to the AI provider you chose.                                                                    |
 
@@ -72,6 +72,14 @@ video row to select, `Delete` cuts the selection or the selected words, `⌘Z` /
   models' weights) and `wss:` relays and trackers for live links.
 - Recordings stay in your browser's storage. A live link sends the exported file to the people
   who open it, directly from your tab; relays and trackers only see sealed signaling messages.
+- The live links' cryptography is [pqbox](https://github.com/maxgfr/pqbox) (WebAssembly), with its
+  default post-quantum suite `pqbox-max`: signaling messages are encrypted with XChaCha20-Poly1305
+  under a key derived with HKDF-SHA-256 from the 256-bit room key in the link's fragment, and
+  signed with a composite ML-DSA-87 + ECDSA P-384 signature. A peer's id is the SHA-256 fingerprint
+  of its signing key, and the link pins the author's, so another viewer cannot pose as the author.
+  The video itself travels over WebRTC (DTLS), whose fingerprints the signed messages carry. The
+  only other signatures are the secp256k1 Schnorr ones Nostr relays require of every event
+  (@noble/curves); they carry nothing but sealed messages.
 - Speech to text on the device sends nothing anywhere once the model is downloaded. A service
   worker (`sw.js`) only adds the headers that isolate the page, so the model can run on several
   threads; it caches nothing.
@@ -95,4 +103,4 @@ bun run catalog    # refresh public/models.json, the offline fallback of the mod
 ```
 
 Stack: Bun, TypeScript, Preact with signals, Zod, mediabunny, llm-connect and the AI SDK,
-transformers.js, RNNoise (WebAssembly), gifenc, @noble for the signaling crypto. MIT license.
+transformers.js, RNNoise (WebAssembly), gifenc, pqbox for the signaling crypto. MIT license.

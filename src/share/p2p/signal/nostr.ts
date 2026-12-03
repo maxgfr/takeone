@@ -3,13 +3,16 @@
  * (kind 20000–29999, which relays forward but never store), tagged with the
  * hex topic and signed with a throwaway key generated for this session.
  *
+ * NIP-01 imposes BIP-340 Schnorr signatures over secp256k1 (from @noble/curves)
+ * and SHA-256 event ids (from pqbox). This key only authenticates the event to
+ * relays: the envelope it carries is sealed and signed with pqbox inside.
+ *
  * Adapted from veil (github.com/maxgfr/veil, MIT), src/signal/nostr.ts
  * (its own event kind and subscription ids).
  */
 import { schnorr } from "@noble/curves/secp256k1.js";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { fromHex, toHex } from "../crypto/bytes";
+import { sha256 } from "pqbox";
+import { fromHex, toHex, utf8 } from "../crypto/bytes";
 import {
   aggregateState,
   backoff,
@@ -42,12 +45,10 @@ export function signEvent(
   tags: string[][],
   kind = NOSTR_KIND,
 ): NostrEvent {
-  const pubkey = bytesToHex(schnorr.getPublicKey(sk));
+  const pubkey = toHex(schnorr.getPublicKey(sk));
   const created_at = Math.floor(Date.now() / 1000);
-  const id = bytesToHex(
-    sha256(utf8ToBytes(JSON.stringify([0, pubkey, created_at, kind, tags, content]))),
-  );
-  const sig = bytesToHex(schnorr.sign(fromHex(id), sk));
+  const id = toHex(sha256(utf8(JSON.stringify([0, pubkey, created_at, kind, tags, content]))));
+  const sig = toHex(schnorr.sign(fromHex(id), sk));
   return { id, pubkey, created_at, kind, tags, content, sig };
 }
 
@@ -68,7 +69,7 @@ export interface NostrOptions {
 export class NostrTransport implements SignalTransport {
   readonly name = "nostr" as const;
   private readonly sk = schnorr.utils.randomSecretKey();
-  private readonly pubkey = bytesToHex(schnorr.getPublicKey(this.sk));
+  private readonly pubkey = toHex(schnorr.getPublicKey(this.sk));
   private readonly relays: Relay[];
   private readonly topics = new Map<string, Uint8Array>();
   private queue: { at: number; frame: string }[] = [];

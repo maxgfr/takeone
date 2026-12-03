@@ -6,8 +6,8 @@
  * Copied from veil (github.com/maxgfr/veil, MIT), test/mock-relay.ts.
  */
 import { schnorr } from "@noble/curves/secp256k1.js";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { sha256 } from "pqbox";
+import { fromHex, toHex, utf8 } from "../src/share/p2p/crypto/bytes";
 
 export interface RelayEvent {
   id: string;
@@ -45,10 +45,10 @@ function matches(ev: RelayEvent, f: Filter): boolean {
 
 export function verifyEvent(ev: RelayEvent): boolean {
   const serial = JSON.stringify([0, ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content]);
-  const id = bytesToHex(sha256(utf8ToBytes(serial)));
+  const id = toHex(sha256(utf8(serial)));
   if (id !== ev.id) return false;
   try {
-    return schnorr.verify(hexToBytes(ev.sig), hexToBytes(ev.id), hexToBytes(ev.pubkey));
+    return schnorr.verify(fromHex(ev.sig), fromHex(ev.id), fromHex(ev.pubkey));
   } catch {
     return false;
   }

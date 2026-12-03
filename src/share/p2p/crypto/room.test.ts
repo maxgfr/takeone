@@ -1,12 +1,11 @@
-// Adapted from veil (github.com/maxgfr/veil, MIT): src/crypto/room.test.ts.
 import { describe, expect, test } from "bun:test";
 import { open, seal } from "./aead";
 import { fromHex, toHex, utf8 } from "./bytes";
-import { deriveRoomSecrets, hkdf, newRoomKey, utcDay } from "./room";
+import { deriveRoomSecrets, hkdf, newRoomKey, ROOM_KEY_BYTES, utcDay } from "./room";
 
 describe("room", () => {
-  test("HKDF-SHA256 matches RFC 5869 test case 1", async () => {
-    const okm = await hkdf(
+  test("HKDF-SHA256 matches RFC 5869 test case 1", () => {
+    const okm = hkdf(
       fromHex("0b".repeat(22)),
       fromHex("000102030405060708090a0b0c"),
       fromHex("f0f1f2f3f4f5f6f7f8f9"),
@@ -17,22 +16,29 @@ describe("room", () => {
     );
   });
 
-  test("derivation is deterministic, the topic rotates daily, the key does not", async () => {
-    const key = newRoomKey();
-    const d = utcDay(Date.UTC(2026, 9, 12, 12));
-    const a = await deriveRoomSecrets(key);
-    const b = await deriveRoomSecrets(key);
-    expect(await a.topic(d)).toEqual(await b.topic(d));
-    expect(await a.topic(d)).not.toEqual(await a.topic(d + 1));
-    const sealed = await seal(a.sigKey, utf8("x"));
-    expect(await open(b.sigKey, sealed)).toEqual(utf8("x"));
-    const other = await deriveRoomSecrets(newRoomKey());
-    expect(await other.topic(d)).not.toEqual(await a.topic(d));
-    await expect(open(other.sigKey, sealed)).rejects.toThrow();
+  test("room keys are fresh 256-bit keys", () => {
+    const a = newRoomKey();
+    expect(a.length).toBe(ROOM_KEY_BYTES);
+    expect(newRoomKey()).not.toEqual(a);
   });
 
-  test("a key of the wrong size is refused", async () => {
-    await expect(deriveRoomSecrets(new Uint8Array(16))).rejects.toThrow();
+  test("derivation is deterministic, the topic rotates daily, the key does not", () => {
+    const key = newRoomKey();
+    const d = utcDay(Date.UTC(2026, 9, 12, 12));
+    const a = deriveRoomSecrets(key);
+    const b = deriveRoomSecrets(key);
+    expect(a.topic(d)).toEqual(b.topic(d));
+    expect(a.topic(d)).not.toEqual(a.topic(d + 1));
+    expect(a.sigKey).not.toEqual(a.topic(d));
+    const sealed = seal(a.sigKey, utf8("x"));
+    expect(open(b.sigKey, sealed)).toEqual(utf8("x"));
+    const other = deriveRoomSecrets(newRoomKey());
+    expect(other.topic(d)).not.toEqual(a.topic(d));
+    expect(() => open(other.sigKey, sealed)).toThrow();
+  });
+
+  test("a key of the wrong size is refused", () => {
+    expect(() => deriveRoomSecrets(new Uint8Array(16))).toThrow();
   });
 
   test("utcDay changes at UTC midnight", () => {
