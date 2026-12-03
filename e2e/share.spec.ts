@@ -44,7 +44,7 @@ test("a viewer streams the video from the author's tab, and the author sees them
   await host.goto("./");
   await host.addScriptTag({ url: "./__e2e/live-host.js", type: "module" });
   const linkInput = host.getByTestId("live-link");
-  await expect(linkInput).toHaveValue(/#\/watch\/[A-Za-z0-9_-]{58}$/, { timeout: 20_000 });
+  await expect(linkInput).toHaveValue(/#\/watch\/[A-Za-z0-9_-]{87}$/, { timeout: 20_000 });
   await expect(host.getByTestId("live-state")).toContainText("Live");
   const link = await linkInput.inputValue();
   const sent = await host.evaluate(() => window.__e2e);

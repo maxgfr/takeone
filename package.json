@@ -24,7 +24,6 @@
     "@huggingface/transformers": "4.3.1",
     "@jitsi/rnnoise-wasm": "0.2.1",
     "@noble/curves": "2.4.0",
-    "@noble/hashes": "2.4.0",
     "@preact/signals": "2.11.3",
     "ai": "7.0.152",
     "gifenc": "1.0.3",
@@ -32,6 +31,7 @@
     "llm-models": "1.13.0",
     "mediabunny": "1.62.1",
     "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
+    "pqbox": "^1",
     "preact": "10.29.8",
     "zod": "4.6.7"
   },

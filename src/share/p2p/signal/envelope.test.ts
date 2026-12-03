@@ -1,16 +1,23 @@
-// Copied from veil (github.com/maxgfr/veil, MIT): src/signal/envelope.test.ts.
+// Adapted from veil (github.com/maxgfr/veil, MIT): src/signal/envelope.test.ts.
 import { describe, expect, test } from "bun:test";
-import { importAesKey } from "../crypto/aead";
-import { randomBytes } from "../crypto/bytes";
-import { createIdentity } from "../crypto/identity";
-import { EnvelopeOpener, expandSdp, MAX_AGE_MS, minimizeSdp, sealEnvelope } from "./envelope";
+import { generateKey, sign, signKeygen } from "pqbox";
+import { fromB64u, randomBytes } from "../crypto/bytes";
+import { createIdentity, peerIdOf, verifySignature } from "../crypto/identity";
+import {
+  EnvelopeOpener,
+  expandSdp,
+  MAX_AGE_MS,
+  minimizeSdp,
+  sealEnvelope,
+  signedEnvelopeBytes,
+} from "./envelope";
 
-const FROM = await createIdentity();
-const TO = "fedcba9876543210fedc";
+const FROM = createIdentity();
+const TO = "fedcba9876543210".repeat(4);
 const SDP = "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\na=fingerprint:sha-256 AA:BB\r\n";
 
 async function setup() {
-  const key = await importAesKey(randomBytes(32));
+  const key = generateKey();
   const topic = randomBytes(32);
   return { key, topic, opener: new EnvelopeOpener(key) };
 }
@@ -29,11 +36,22 @@ describe("envelope", () => {
     const got = await opener.open(wire, topic);
     expect(got).toEqual(message);
     expect(got?.sdp).toBe(SDP);
+    // The pqbox-max signature inside covers the message and verifies under the sender's key.
+    if (!got) throw new Error("unreachable");
+    const { pub, sig, ...unsigned } = got;
+    expect(peerIdOf(fromB64u(pub))).toBe(FROM.peerId);
+    expect(verifySignature(fromB64u(pub), fromB64u(sig), signedEnvelopeBytes(unsigned))).toBe(true);
+  });
+
+  test("envelopes stay small enough for relays and trackers", async () => {
+    const { key, topic } = await setup();
+    const { wire } = await sealEnvelope(key, topic, FROM, { kind: "offer", to: TO, sdp: SDP });
+    expect(wire.length).toBeLessThan(16_000);
   });
 
   test("an envelope forged with another key is rejected", async () => {
     const { topic, opener } = await setup();
-    const other = await importAesKey(randomBytes(32));
+    const other = generateKey();
     const { wire } = await sealEnvelope(other, topic, FROM, { kind: "hello" });
     expect(await opener.open(wire, topic)).toBeNull();
   });
@@ -44,7 +62,7 @@ describe("envelope", () => {
     const last = wire.at(-2) === "A" ? "B" : "A";
     expect(await opener.open(`${wire.slice(0, -2)}${last}${wire.at(-1)}`, topic)).toBeNull();
     expect(await opener.open(wire, randomBytes(32))).toBeNull();
-    expect(await opener.open(TO + wire.slice(20), topic)).toBeNull();
+    expect(await opener.open(TO + wire.slice(FROM.peerId.length), topic)).toBeNull();
     expect(await opener.open("garbage", topic)).toBeNull();
   });
 
@@ -77,16 +95,37 @@ describe("envelope", () => {
 
   test("a member cannot speak for another member", async () => {
     const { key, topic, opener } = await setup();
-    const victim = await createIdentity();
-    const mallory = await createIdentity();
+    const victim = createIdentity();
+    const mallory = createIdentity();
     // Claims the victim's id with its own key: the key does not hash to that id.
-    const borrowedId = { peerId: victim.peerId, edPub: mallory.edPub, sign: mallory.sign };
+    const borrowedId = { peerId: victim.peerId, publicKey: mallory.publicKey, sign: mallory.sign };
     const a = await sealEnvelope(key, topic, borrowedId, { kind: "bye" });
     expect(await opener.open(a.wire, topic)).toBeNull();
     // Presents the victim's public key but cannot produce its signature.
-    const borrowedKey = { peerId: victim.peerId, edPub: victim.edPub, sign: mallory.sign };
+    const borrowedKey = { peerId: victim.peerId, publicKey: victim.publicKey, sign: mallory.sign };
     const b = await sealEnvelope(key, topic, borrowedKey, { kind: "bye" });
     expect(await opener.open(b.wire, topic)).toBeNull();
+    // A signature that is flipped by one bit does not verify either.
+    const flipped = {
+      ...victim,
+      sign: (data: Uint8Array) => {
+        const sig = victim.sign(data);
+        sig[100] = (sig[100] as number) ^ 1;
+        return sig;
+      },
+    };
+    const f = await sealEnvelope(key, topic, flipped, { kind: "bye" });
+    expect(await opener.open(f.wire, topic)).toBeNull();
+    // A key from another pqbox suite is refused, even when its id and signature match.
+    const legacy = signKeygen("xwing");
+    const foreign = {
+      peerId: peerIdOf(legacy.publicKey),
+      publicKey: legacy.publicKey as Uint8Array<ArrayBuffer>,
+      sign: (data: Uint8Array) =>
+        sign(legacy.secretKey, data, { allowSuites: ["xwing"] }) as Uint8Array<ArrayBuffer>,
+    };
+    const x = await sealEnvelope(key, topic, foreign, { kind: "bye" });
+    expect(await opener.open(x.wire, topic)).toBeNull();
     // The genuine sender still gets through.
     const c = await sealEnvelope(key, topic, victim, { kind: "bye" });
     expect((await opener.open(c.wire, topic))?.from).toBe(victim.peerId);

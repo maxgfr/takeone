@@ -4,13 +4,14 @@ import { newRoomKey } from "./crypto/room";
 import { DEFAULT_RELAYS } from "./signal/defaults";
 import { decodeToken, encodeToken, TOKEN_LENGTH, watchLink } from "./token";
 
-const HOST = "0123456789abcdef0123";
+const HOST = "0123456789abcdef".repeat(4);
 
 describe("token", () => {
   test("round-trips through a link, whatever the app URL's fragment", () => {
     const key = newRoomKey();
     const token = encodeToken({ key, host: HOST });
     expect(token.length).toBe(TOKEN_LENGTH);
+    expect(TOKEN_LENGTH).toBe(87);
     expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
     const link = watchLink("https://maxgfr.github.io/takeone/#/edit/abc", token);
     expect(link).toBe(`https://maxgfr.github.io/takeone/#/watch/${token}`);
@@ -34,6 +35,7 @@ describe("token", () => {
   test("encoding refuses a bad room", () => {
     expect(() => encodeToken({ key: new Uint8Array(8), host: HOST })).toThrow();
     expect(() => encodeToken({ key: newRoomKey(), host: "nope" })).toThrow();
+    expect(() => encodeToken({ key: newRoomKey(), host: HOST.slice(0, 20) })).toThrow();
   });
 });
 

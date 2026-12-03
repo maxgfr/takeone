@@ -1,60 +1,50 @@
 /**
- * Room secrets for a shared video. A room is a 256-bit random key that only
- * ever travels in the link's #fragment (never sent to any server). The rest
- * is derived from it with HKDF-SHA256:
+ * Room secrets for a shared video. A room is a 256-bit random key (pqbox
+ * `generateKey`) that only ever travels in the link's #fragment (never sent
+ * to any server). The rest is derived from it with pqbox's HKDF-SHA-256:
  *
  *   topic_d = HKDF(key, "topic/<utc day>")   public rendezvous id, rotates daily
- *   sigKey  = HKDF(key, "sig")               AES-GCM key for signaling envelopes
- *
- * Adapted from veil (github.com/maxgfr/veil, MIT), src/crypto/room.ts, without
- * the passphrase, the emoji verification and the pairwise session keys, which
- * a one-to-many video share does not need.
+ *   sigKey  = HKDF(key, "sig")               XChaCha20-Poly1305 key for signaling envelopes
  */
-import { importAesKey } from "./aead";
-import { type Bytes, bytes, utf8 } from "./bytes";
+import { generateKey, hkdfSha256 } from "pqbox";
+import { KEY_BYTES } from "./aead";
+import { type Bytes, utf8 } from "./bytes";
 
 export const ROOM_KEY_BYTES = 32;
 const DAY_MS = 86_400_000;
-const SALT = utf8("takeone/share/v1");
+const SALT = utf8("takeone/share/v2");
 
 export function newRoomKey(): Bytes {
-  return crypto.getRandomValues(new Uint8Array(ROOM_KEY_BYTES));
+  return generateKey() as Bytes;
 }
 
 export function utcDay(ms: number = Date.now()): number {
   return Math.floor(ms / DAY_MS);
 }
 
-export async function hkdf(
+export function hkdf(
   ikm: Uint8Array,
   salt: Uint8Array,
   info: string | Uint8Array,
   length = 32,
-): Promise<Bytes> {
-  const base = await crypto.subtle.importKey("raw", bytes(ikm), "HKDF", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    {
-      name: "HKDF",
-      hash: "SHA-256",
-      salt: bytes(salt),
-      info: typeof info === "string" ? utf8(info) : bytes(info),
-    },
-    base,
-    length * 8,
-  );
-  return new Uint8Array(bits);
+): Bytes {
+  return hkdfSha256(ikm, {
+    salt,
+    info: typeof info === "string" ? utf8(info) : info,
+    length,
+  }) as Bytes;
 }
 
 export interface RoomSecrets {
-  sigKey: CryptoKey;
+  sigKey: Bytes;
   /** Rendezvous topic for a UTC day (cached). */
-  topic(day: number): Promise<Bytes>;
+  topic(day: number): Bytes;
 }
 
-export async function deriveRoomSecrets(key: Uint8Array): Promise<RoomSecrets> {
+export function deriveRoomSecrets(key: Uint8Array): RoomSecrets {
   if (key.length !== ROOM_KEY_BYTES) throw new Error("room key must be 32 bytes");
-  const sigKey = await importAesKey(await hkdf(key, SALT, "sig"));
-  const topics = new Map<number, Promise<Bytes>>();
+  const sigKey = hkdf(key, SALT, "sig", KEY_BYTES);
+  const topics = new Map<number, Bytes>();
   return {
     sigKey,
     topic(day) {

@@ -1,12 +1,13 @@
 /**
- * AES-256-GCM with a 96-bit random nonce: sealed = nonce || ciphertext+tag.
- *
- * Copied from veil (github.com/maxgfr/veil, MIT), src/crypto/aead.ts.
+ * Authenticated encryption for signaling envelopes, through pqbox:
+ * XChaCha20-Poly1305 with a random 192-bit nonce, so one room key can seal
+ * any number of envelopes. `sealed` is pqbox's versioned AEAD format (header,
+ * nonce, ciphertext and tag).
  */
-import { type Bytes, bytes, concat, randomBytes } from "./bytes";
+import { decrypt, encrypt } from "pqbox";
+import type { Bytes } from "./bytes";
 
-export const NONCE_BYTES = 12;
-export const TAG_BYTES = 16;
+export const KEY_BYTES = 32;
 
 export class AeadError extends Error {
   constructor() {
@@ -15,33 +16,20 @@ export class AeadError extends Error {
   }
 }
 
-export function importAesKey(raw: Uint8Array, extractable = false): Promise<CryptoKey> {
-  if (raw.length !== 32) throw new Error("AES key must be 32 bytes");
-  return crypto.subtle.importKey("raw", bytes(raw), { name: "AES-GCM" }, extractable, [
-    "encrypt",
-    "decrypt",
-  ]);
+function checkKey(key: Uint8Array): void {
+  if (key.length !== KEY_BYTES) throw new Error("AEAD key must be 32 bytes");
 }
 
-export async function seal(
-  key: CryptoKey,
-  plaintext: Uint8Array,
-  aad?: Uint8Array,
-): Promise<Bytes> {
-  const iv = randomBytes(NONCE_BYTES);
-  const params: AesGcmParams = { name: "AES-GCM", iv };
-  if (aad) params.additionalData = bytes(aad);
-  const ct = await crypto.subtle.encrypt(params, key, bytes(plaintext));
-  return concat(iv, new Uint8Array(ct));
+export function seal(key: Uint8Array, plaintext: Uint8Array, aad?: Uint8Array): Bytes {
+  checkKey(key);
+  return encrypt(key, plaintext, aad ? { aad } : {}) as Bytes;
 }
 
-export async function open(key: CryptoKey, sealed: Uint8Array, aad?: Uint8Array): Promise<Bytes> {
-  if (sealed.length < NONCE_BYTES + TAG_BYTES) throw new AeadError();
-  const params: AesGcmParams = { name: "AES-GCM", iv: bytes(sealed.slice(0, NONCE_BYTES)) };
-  if (aad) params.additionalData = bytes(aad);
+/** Opens what `seal` produced; throws AeadError for anything forged, tampered or truncated. */
+export function open(key: Uint8Array, sealed: Uint8Array, aad?: Uint8Array): Bytes {
+  checkKey(key);
   try {
-    const pt = await crypto.subtle.decrypt(params, key, bytes(sealed.slice(NONCE_BYTES)));
-    return new Uint8Array(pt);
+    return decrypt(key, sealed, aad ? { aad } : {}) as Bytes;
   } catch {
     throw new AeadError();
   }

@@ -84,7 +84,7 @@ describe("share link", () => {
       },
       ...net,
     });
-    expect(host.link).toMatch(/^https:\/\/example\.test\/takeone\/#\/watch\/[A-Za-z0-9_-]{58}$/);
+    expect(host.link).toMatch(/^https:\/\/example\.test\/takeone\/#\/watch\/[A-Za-z0-9_-]{87}$/);
     const token = host.link.split("#/watch/")[1] ?? "";
 
     const v = viewer(token, net);
