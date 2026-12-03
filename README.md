@@ -54,7 +54,7 @@ The sound is cleaned up on export: noise removed with RNNoise, the voice levelle
 | Compositor    | One canvas function draws any instant of the edit, for the preview and every export, at any size and shape.                                                                                                             |
 | Transcription | [llm-connect](https://github.com/maxgfr/llm-models/tree/main/packages/llm-connect): NVIDIA Parakeet or Canary (onnxruntime-web) or Whisper (transformers.js) in a worker, on several threads; or your provider's model. |
 | Exports       | WebCodecs through mediabunny (H.264/HEVC + AAC/Opus, VP9/AV1 + Opus), gifenc for GIFs.                                                                                                                                  |
-| Live links    | WebRTC data channels; peers meet via public Nostr relays and WebTorrent trackers; signaling is sealed and signed with post-quantum [pqbox](https://github.com/maxgfr/pqbox), keyed by the link's fragment.              |
+| Live links    | WebRTC data channels; peers meet via public Nostr relays and WebTorrent trackers; signaling is encrypted and signed with [pqbox](https://github.com/maxgfr/pqbox) (ML-DSA-87 + P-384) under a key in the link.          |
 | AI            | Bring your own key (or a local OpenAI-compatible server such as Ollama); calls go straight from the browser to the provider. The key is encrypted at rest under a non-extractable WebCrypto key.                        |
 | Storage       | Projects in IndexedDB, media in OPFS. Nothing leaves the device unless you export it, share it, or send audio and text to the AI provider you chose.                                                                    |
 
@@ -72,14 +72,19 @@ video row to select, `Delete` cuts the selection or the selected words, `⌘Z` /
   models' weights) and `wss:` relays and trackers for live links.
 - Recordings stay in your browser's storage. A live link sends the exported file to the people
   who open it, directly from your tab; relays and trackers only see sealed signaling messages.
-- The live links' cryptography is [pqbox](https://github.com/maxgfr/pqbox) (WebAssembly), with its
-  default post-quantum suite `pqbox-max`: signaling messages are encrypted with XChaCha20-Poly1305
-  under a key derived with HKDF-SHA-256 from the 256-bit room key in the link's fragment, and
-  signed with a composite ML-DSA-87 + ECDSA P-384 signature. A peer's id is the SHA-256 fingerprint
-  of its signing key, and the link pins the author's, so another viewer cannot pose as the author.
-  The video itself travels over WebRTC (DTLS), whose fingerprints the signed messages carry. The
-  only other signatures are the secp256k1 Schnorr ones Nostr relays require of every event
-  (@noble/curves); they carry nothing but sealed messages.
+- The live links' signaling goes through [pqbox](https://github.com/maxgfr/pqbox) (WebAssembly)
+  and its default suite `pqbox-max`. Each message is encrypted with XChaCha20-Poly1305 under a key
+  derived with HKDF-SHA-256 from a random 256-bit room key, and signed with a hybrid post-quantum
+  signature (ML-DSA-87 + ECDSA P-384, both must verify). The room key travels only in the link's
+  fragment, which browsers never send to a server, so there is no key exchange and no ML-KEM; there
+  is no password either, so no Argon2id. A peer's id is the SHA-256 fingerprint of its signing
+  key, and the link pins the author's, so another viewer cannot pose as the author.
+- What is not post-quantum: the video itself travels over WebRTC, encrypted by the browser's DTLS
+  with its own classical key exchange (the signed messages carry its fingerprints, so relays and
+  trackers cannot step in between); Nostr relays require a secp256k1 Schnorr signature on every
+  event (@noble/curves, a throwaway key over already sealed messages); pages and APIs use the
+  browser's TLS. The AI key is encrypted at rest by llm-connect with AES-GCM under a non-extractable
+  WebCrypto key, not with pqbox.
 - Speech to text on the device sends nothing anywhere once the model is downloaded. A service
   worker (`sw.js`) only adds the headers that isolate the page, so the model can run on several
   threads; it caches nothing.
