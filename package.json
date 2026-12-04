@@ -30,7 +30,7 @@
     "llm-connect": "3.0.1",
     "llm-models": "1.13.0",
     "mediabunny": "1.62.1",
-    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
+    "onnxruntime-web": "1.31.1",
     "pqbox": "^1.2.0",
     "preact": "10.29.8",
     "zod": "4.6.7"
