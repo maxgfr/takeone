@@ -24,7 +24,7 @@
     "@huggingface/transformers": "4.3.1",
     "@jitsi/rnnoise-wasm": "0.2.1",
     "@noble/curves": "2.4.0",
-    "@preact/signals": "2.11.3",
+    "@preact/signals": "2.11.4",
     "ai": "7.0.152",
     "gifenc": "1.0.3",
     "llm-connect": "3.0.1",
