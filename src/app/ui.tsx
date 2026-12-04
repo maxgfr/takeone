@@ -1,6 +1,6 @@
 /** Small shared UI pieces: icons, buttons, dialogs, toasts. */
 import { signal } from "@preact/signals";
-import type { ComponentChildren, JSX } from "preact";
+import type { ButtonHTMLAttributes, ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
 const PATHS = {
@@ -75,7 +75,7 @@ export function Icon({
   );
 }
 
-type ButtonProps = JSX.HTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
   icon?: IconName;
@@ -104,7 +104,7 @@ export function IconButton({
   icon,
   label,
   ...rest
-}: { icon: IconName; label: string } & JSX.HTMLAttributes<HTMLButtonElement> & {
+}: { icon: IconName; label: string } & ButtonHTMLAttributes<HTMLButtonElement> & {
     disabled?: boolean;
   }) {
   return (
