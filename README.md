@@ -55,7 +55,7 @@ The sound is cleaned up on export: noise removed with RNNoise, the voice levelle
 | Transcription | [llm-connect](https://github.com/maxgfr/llm-models/tree/main/packages/llm-connect): NVIDIA Parakeet or Canary (onnxruntime-web) or Whisper (transformers.js) in a worker, on several threads; or your provider's model. |
 | Exports       | WebCodecs through mediabunny (H.264/HEVC + AAC/Opus, VP9/AV1 + Opus), gifenc for GIFs.                                                                                                                                  |
 | Live links    | WebRTC data channels; peers meet via public Nostr relays and WebTorrent trackers; signaling is encrypted and signed with [pqbox](https://github.com/maxgfr/pqbox) (ML-DSA-87 + P-384) under a key in the link.          |
-| AI            | Bring your own key (or a local OpenAI-compatible server such as Ollama); calls go straight from the browser to the provider. The key is encrypted at rest under a non-extractable WebCrypto key.                        |
+| AI            | Bring your own key (or a local OpenAI-compatible server such as Ollama); calls go straight from the browser to the provider. The key is encrypted at rest with pqbox (XChaCha20-Poly1305, through llm-connect).         |
 | Storage       | Projects in IndexedDB, media in OPFS. Nothing leaves the device unless you export it, share it, or send audio and text to the AI provider you chose.                                                                    |
 
 Shortcuts in the editor: `Space` play/pause, `←` `→` one second (`⇧` five), drag across the
@@ -83,8 +83,10 @@ video row to select, `Delete` cuts the selection or the selected words, `⌘Z` /
   with its own classical key exchange (the signed messages carry its fingerprints, so relays and
   trackers cannot step in between); Nostr relays require a secp256k1 Schnorr signature on every
   event (@noble/curves, a throwaway key over already sealed messages); pages and APIs use the
-  browser's TLS. The AI key is encrypted at rest by llm-connect with AES-GCM under a non-extractable
-  WebCrypto key, not with pqbox.
+  browser's TLS.
+- The AI key is encrypted at rest by llm-connect with pqbox (XChaCha20-Poly1305 under a random
+  256-bit key kept in IndexedDB). That key sits next to the ciphertext, so script running in the
+  page can still decrypt it: the Content-Security-Policy is what keeps foreign script out.
 - Speech to text on the device sends nothing anywhere once the model is downloaded. A service
   worker (`sw.js`) only adds the headers that isolate the page, so the model can run on several
   threads; it caches nothing.

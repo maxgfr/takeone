@@ -12,6 +12,7 @@
  */
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
+import type { BunPlugin } from "bun";
 import { z } from "zod";
 import { projectSchema } from "../src/model/project";
 
@@ -102,6 +103,30 @@ export function auditHtml(html: string, page = "index.html"): void {
   }
 }
 
+/**
+ * llm-connect imports its optional peer `webslm` (models run in the page) only when a user picks
+ * it. takeone does not install or offer it, so the import resolves to a module that throws: the
+ * bundle builds, and picking webslm would fail with a clear message instead of a missing file.
+ */
+const withoutWebslm: BunPlugin = {
+  name: "without-webslm",
+  setup(b) {
+    b.onResolve({ filter: /^webslm(\/|$)/ }, (args) => ({
+      path: args.path,
+      namespace: "without-webslm",
+    }));
+    b.onLoad({ filter: /.*/, namespace: "without-webslm" }, () => ({
+      loader: "js",
+      contents: [
+        'const unavailable = () => { throw new Error("webslm is not part of takeone"); };',
+        "export const webslm = unavailable;",
+        "export const createWebslm = unavailable;",
+        "unavailable();",
+      ].join("\n"),
+    }));
+  },
+};
+
 export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; files: string[] }> {
   const outdir = resolve(ROOT, opts.outdir ?? "dist");
   const minify = opts.minify ?? true;
@@ -120,6 +145,7 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
       format: "esm",
       naming: { entry: "assets/[name]-[hash].[ext]", chunk: "assets/[name]-[hash].[ext]" },
       define: env,
+      plugins: [withoutWebslm],
     });
     assertOk(res, `${w.entry} build`);
     const out = res.outputs.find((o) => o.kind === "entry-point") ?? fail(`no ${w.entry} output`);
@@ -148,6 +174,7 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
       asset: "assets/[name]-[hash].[ext]",
     },
     define: defines,
+    plugins: [withoutWebslm],
   });
   assertOk(app, "app build");
 
@@ -160,6 +187,7 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
     format: "esm",
     naming: { entry: "player.js" },
     define: env,
+    plugins: [withoutWebslm],
   });
   assertOk(player, "player build");
   await cp(join(ROOT, "src/player/player.css"), join(outdir, "player/player.css"));

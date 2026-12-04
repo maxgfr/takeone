@@ -16,11 +16,11 @@
         "@preact/signals": "2.11.3",
         "ai": "7.0.152",
         "gifenc": "1.0.3",
-        "llm-connect": "2.7.0",
+        "llm-connect": "3.0.1",
         "llm-models": "1.13.0",
         "mediabunny": "1.62.1",
         "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
-        "pqbox": "^1",
+        "pqbox": "^1.2.0",
         "preact": "10.29.8",
         "zod": "4.6.7",
       },
@@ -349,7 +349,7 @@
 
     "json-schema-typed": ["json-schema-typed@8.0.2", "", {}, "sha512-fQhoXdcvc3V28x7C7BMs4P5+kNlgUURe2jmUT1T//oBRMDrqy1QPelJimwZGo7Hg9VPV3EQV5Bnq4hbFy2vetA=="],
 
-    "llm-connect": ["llm-connect@2.7.0", "", { "dependencies": { "llm-models": "^1.14.0" }, "peerDependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/google": "^4.0.0", "@ai-sdk/mistral": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@huggingface/transformers": "^4.0.0", "ai": "^7.0.0", "onnxruntime-web": ">=1.22.0", "react": ">=18" }, "optionalPeers": ["@ai-sdk/anthropic", "@ai-sdk/google", "@ai-sdk/mistral", "@ai-sdk/openai", "@ai-sdk/openai-compatible", "@huggingface/transformers", "ai", "onnxruntime-web", "react"] }, "sha512-sr2/aH2iWBVDdQ83UX/5tZ2OPi2O6I28OqKAWLMcgTaZEhAp6KKAAEL+7Zu7HCt1znX0G+1zByT4zAP6sHl0pA=="],
+    "llm-connect": ["llm-connect@3.0.1", "", { "dependencies": { "llm-models": "^1.16.4", "pqbox": "^1.2.0" }, "peerDependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/elevenlabs": "^3.0.0", "@ai-sdk/fal": "^3.0.0", "@ai-sdk/gateway": "^4.0.0", "@ai-sdk/google": "^4.0.0", "@ai-sdk/mistral": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/replicate": "^3.0.0", "@ai-sdk/xai": "^5.0.0", "@huggingface/transformers": "^4.0.0", "ai": "^7.0.0", "onnxruntime-web": ">=1.22.0", "react": ">=18", "webslm": ">=0.1.0 <1.0.0" }, "optionalPeers": ["@ai-sdk/anthropic", "@ai-sdk/elevenlabs", "@ai-sdk/fal", "@ai-sdk/gateway", "@ai-sdk/google", "@ai-sdk/mistral", "@ai-sdk/openai", "@ai-sdk/openai-compatible", "@ai-sdk/replicate", "@ai-sdk/xai", "@huggingface/transformers", "ai", "onnxruntime-web", "react", "webslm"] }, "sha512-Yk/orHUPD1bAxpqPU5MQUfYdKx42UXk9MyDV47u9QIXwoPoiwZ6DzPRzYINnh7nbDZGxiaaAntIR6LHTJswoNw=="],
 
     "llm-models": ["llm-models@1.13.0", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.30.0", "commander": "^15.0.0", "zod": "^4.4.3" }, "bin": { "llm-models": "build/index.js" } }, "sha512-jRTlKzpVMe5oEuFYmll4601x0Y90csDjPHsQ7yaJg3hXkGrMy+EPCTMXWpfA51RPpgsTsZEruiO6MlxODrvX3g=="],
 
@@ -403,7 +403,7 @@
 
     "playwright-core": ["playwright-core@1.64.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-BC4s8y6SEVA6Q1rSxZTto8hI1KUI3xXlHGZgvGqP4IqPdI/a6FX9H29IDNz7vKo9l21b6LfYosScPL6M3xxyDQ=="],
 
-    "pqbox": ["pqbox@1.0.0", "", {}, "sha512-yi1m994qSBNbCzeWIxOcxwsg2ZVBI0HV7GD5LKNU8P0L8U0SkwQaZpWL86bwcKZAFaQnZMUocFI2eARrk86jrA=="],
+    "pqbox": ["pqbox@1.2.0", "", {}, "sha512-6iyJc+HYpmoKGi4nbKcas1NxUQhY1/0C97LeQ3eDKEV0VNum72LVPlO3UQatoukENL0+jATnADYJaQa4nnwdEg=="],
 
     "preact": ["preact@10.29.8", "", { "peerDependencies": { "preact-render-to-string": ">=5" }, "optionalPeers": ["preact-render-to-string"] }, "sha512-ej2aVZ+vZ8WO7tvlQWRM9N63A0KzF9q4mWJfDUHgYaIofWY9hu74QdnQrjoPMmZi2/nZ5gN0bJCQF49xQqx09Q=="],
 
@@ -479,7 +479,7 @@
 
     "express/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
-    "llm-connect/llm-models": ["llm-models@1.14.0", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.30.0", "commander": "^15.0.0", "zod": "^4.4.3" }, "bin": { "llm-models": "build/index.js" } }, "sha512-RHK41ceuWrNhmj8oOzvf4DJBJCaUHgy8jwAk2PX0eBv9N37O4W2Fy42WQteBF9CluA5ilm666YvCypVO2S4Yyg=="],
+    "llm-connect/llm-models": ["llm-models@1.16.4", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.0", "commander": "^15.0.0", "zod": "^4.6.6" }, "bin": { "llm-models": "bin/llm-models.js" } }, "sha512-bMbrndhR4fLDxGcFQzqyy9Y9bmDNPaqoZ6qOdLTTRlMN59aSrcDQ5fKGZ6GHgnBFKgrQYgCue1LvbrlHtHmHZg=="],
 
     "negotiator/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
