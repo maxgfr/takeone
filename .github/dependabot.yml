@@ -14,6 +14,11 @@ updates:
       prefix: fix
       prefix-development: chore
       include: scope
+    ignore:
+      # onnxruntime-web must stay on the exact build @huggingface/transformers pins: the app and
+      # transformers.js share one runtime and scripts/build.ts copies its WASM from the
+      # transformers copy. It is bumped by hand, together with @huggingface/transformers.
+      - dependency-name: onnxruntime-web
 
   - package-ecosystem: github-actions
     directory: /
