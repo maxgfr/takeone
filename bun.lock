@@ -17,7 +17,7 @@
         "ai": "7.0.187",
         "gifenc": "1.0.3",
         "llm-connect": "3.0.1",
-        "llm-models": "1.13.0",
+        "llm-models": "1.16.4",
         "mediabunny": "1.66.5",
         "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
         "pqbox": "^1.2.0",
@@ -351,7 +351,7 @@
 
     "llm-connect": ["llm-connect@3.0.1", "", { "dependencies": { "llm-models": "^1.16.4", "pqbox": "^1.2.0" }, "peerDependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/elevenlabs": "^3.0.0", "@ai-sdk/fal": "^3.0.0", "@ai-sdk/gateway": "^4.0.0", "@ai-sdk/google": "^4.0.0", "@ai-sdk/mistral": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/replicate": "^3.0.0", "@ai-sdk/xai": "^5.0.0", "@huggingface/transformers": "^4.0.0", "ai": "^7.0.0", "onnxruntime-web": ">=1.22.0", "react": ">=18", "webslm": ">=0.1.0 <1.0.0" }, "optionalPeers": ["@ai-sdk/anthropic", "@ai-sdk/elevenlabs", "@ai-sdk/fal", "@ai-sdk/gateway", "@ai-sdk/google", "@ai-sdk/mistral", "@ai-sdk/openai", "@ai-sdk/openai-compatible", "@ai-sdk/replicate", "@ai-sdk/xai", "@huggingface/transformers", "ai", "onnxruntime-web", "react", "webslm"] }, "sha512-Yk/orHUPD1bAxpqPU5MQUfYdKx42UXk9MyDV47u9QIXwoPoiwZ6DzPRzYINnh7nbDZGxiaaAntIR6LHTJswoNw=="],
 
-    "llm-models": ["llm-models@1.13.0", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.30.0", "commander": "^15.0.0", "zod": "^4.4.3" }, "bin": { "llm-models": "build/index.js" } }, "sha512-jRTlKzpVMe5oEuFYmll4601x0Y90csDjPHsQ7yaJg3hXkGrMy+EPCTMXWpfA51RPpgsTsZEruiO6MlxODrvX3g=="],
+    "llm-models": ["llm-models@1.16.4", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.0", "commander": "^15.0.0", "zod": "^4.6.6" }, "bin": { "llm-models": "bin/llm-models.js" } }, "sha512-bMbrndhR4fLDxGcFQzqyy9Y9bmDNPaqoZ6qOdLTTRlMN59aSrcDQ5fKGZ6GHgnBFKgrQYgCue1LvbrlHtHmHZg=="],
 
     "long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
 
@@ -482,8 +482,6 @@
     "body-parser/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
     "express/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
-
-    "llm-connect/llm-models": ["llm-models@1.16.4", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.0", "commander": "^15.0.0", "zod": "^4.6.6" }, "bin": { "llm-models": "bin/llm-models.js" } }, "sha512-bMbrndhR4fLDxGcFQzqyy9Y9bmDNPaqoZ6qOdLTTRlMN59aSrcDQ5fKGZ6GHgnBFKgrQYgCue1LvbrlHtHmHZg=="],
 
     "negotiator/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
