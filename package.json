@@ -20,7 +20,7 @@
     "@ai-sdk/google": "4.0.104",
     "@ai-sdk/mistral": "4.0.71",
     "@ai-sdk/openai": "4.0.126",
-    "@ai-sdk/openai-compatible": "3.0.77",
+    "@ai-sdk/openai-compatible": "3.0.98",
     "@huggingface/transformers": "4.3.1",
     "@jitsi/rnnoise-wasm": "0.2.1",
     "@noble/curves": "2.4.0",
