@@ -18,7 +18,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.113",
     "@ai-sdk/google": "4.0.104",
-    "@ai-sdk/mistral": "4.0.71",
+    "@ai-sdk/mistral": "4.0.93",
     "@ai-sdk/openai": "4.0.126",
     "@ai-sdk/openai-compatible": "3.0.77",
     "@huggingface/transformers": "4.3.1",
