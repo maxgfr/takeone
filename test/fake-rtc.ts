@@ -43,7 +43,7 @@ export class FakeDataChannel extends EventTarget {
     this.sentBytes += typeof payload === "string" ? payload.length : payload.byteLength;
     this.sentFrames++;
     const wire = typeof payload === "string" ? null : new Uint8Array(payload);
-    if (wire?.[0] !== 0x50 || wire[1] !== 0x51 || wire[2] !== 0x42) this.nonPqboxFrames++;
+    if (wire?.[8] !== 0x50 || wire[9] !== 0x51 || wire[10] !== 0x42) this.nonPqboxFrames++;
     setTimeout(() => {
       if (remote?.readyState !== "open") return;
       const ev = new MessageEvent("message", { data: payload });
