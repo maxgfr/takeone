@@ -79,11 +79,14 @@ video row to select, `Delete` cuts the selection or the selected words, `⌘Z` /
   fragment, which browsers never send to a server, so there is no key exchange and no ML-KEM; there
   is no password either, so no Argon2id. A peer's id is the SHA-256 fingerprint of its signing
   key, and the link pins the author's, so another viewer cannot pose as the author.
-- What is not post-quantum: the video itself travels over WebRTC, encrypted by the browser's DTLS
-  with its own classical key exchange (the signed messages carry its fingerprints, so relays and
-  trackers cannot step in between); Nostr relays require a secp256k1 Schnorr signature on every
-  event (@noble/curves, a throwaway key over already sealed messages); pages and APIs use the
-  browser's TLS.
+- The video and control messages are also encrypted at the application layer, in PQBox
+  XChaCha20-Poly1305 frames, independently of the browser's DTLS. Separate keys bind each
+  direction to the signed peer identities and fresh negotiation; an authenticated counter
+  rejects replay and reordering. Version 3 links require this transport and do not fall back to
+  plaintext frames; recreate ephemeral links made with older versions.
+- The room key protects against external observers; anyone who has that link has its secret.
+  Nostr requires secp256k1 Schnorr signatures over already sealed messages, and pages and external
+  APIs still use the browser's TLS. Neither is a PQ transport guarantee.
 - The AI key is encrypted at rest by llm-connect with pqbox (XChaCha20-Poly1305 under a random
   256-bit key kept in IndexedDB). That key sits next to the ciphertext, so script running in the
   page can still decrypt it: the Content-Security-Policy is what keeps foreign script out.

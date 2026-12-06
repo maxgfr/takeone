@@ -9,6 +9,7 @@
  */
 
 import { loadNetConfig, type NetOptions } from "./config";
+import { channelCipher } from "./crypto/channel";
 import { createIdentity } from "./crypto/identity";
 import { deriveRoomSecrets } from "./crypto/room";
 import { Link } from "./peer";
@@ -86,6 +87,7 @@ export function watchVideo(token: string, h: WatchHandlers, net: NetOptions = {}
   let signalingStatus: TransportStatus[] = [];
   let link: Link | null = null;
   let session = "";
+  let viewerId = "";
   let closed = false;
   let hostGone = false;
   let phase: WatchPhase = "searching";
@@ -188,7 +190,12 @@ export function watchVideo(token: string, h: WatchHandlers, net: NetOptions = {}
     link?.close("replaced");
     session = s;
     const l: Link = new Link(
-      { initiator: false, rtcConfig, ...(net.PC ? { PC: net.PC } : {}) },
+      {
+        initiator: false,
+        rtcConfig,
+        cipher: channelCipher(room.key, host, viewerId, s, false),
+        ...(net.PC ? { PC: net.PC } : {}),
+      },
       {
         signal: (desc) => {
           void signaling
@@ -355,6 +362,7 @@ export function watchVideo(token: string, h: WatchHandlers, net: NetOptions = {}
   void (async () => {
     try {
       const identity = createIdentity();
+      viewerId = identity.peerId;
       const secrets = deriveRoomSecrets(room.key);
       if (closed) return;
       const s = new RoomSignaling(

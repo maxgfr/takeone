@@ -109,8 +109,8 @@ describe("chunks", () => {
     expect(chunkSize(null)).toBe(DEFAULT_CHUNK);
     expect(chunkSize(262_144)).toBe(DEFAULT_CHUNK);
     expect(chunkSize(Number.POSITIVE_INFINITY)).toBe(DEFAULT_CHUNK);
-    expect(chunkSize(65_536)).toBe(65_536 - CHUNK_HEADER);
-    expect(chunkSize(1000)).toBe(16 * 1024);
+    expect(chunkSize(65_536)).toBe(65_536 - CHUNK_HEADER - 47);
+    expect(chunkSize(1000)).toBe(1000 - CHUNK_HEADER - 47);
   });
 
   test("the viewer appends contiguous chunks, skips duplicates and asks to resume on gaps", () => {

@@ -12,6 +12,7 @@
 
 import { loadNetConfig, type NetOptions } from "./config";
 import { randomBytes, toB64u } from "./crypto/bytes";
+import { channelCipher } from "./crypto/channel";
 import { createIdentity, isPeerId } from "./crypto/identity";
 import { deriveRoomSecrets, newRoomKey } from "./crypto/room";
 import { Link } from "./peer";
@@ -208,7 +209,12 @@ export async function hostVideo(opts: HostOptions): Promise<HostHandle> {
     rec.session = session;
     rec.lastOffer = Date.now();
     const l: Link = new Link(
-      { initiator: true, rtcConfig, ...(opts.PC ? { PC: opts.PC } : {}) },
+      {
+        initiator: true,
+        rtcConfig,
+        cipher: channelCipher(key, identity.peerId, id, session, true),
+        ...(opts.PC ? { PC: opts.PC } : {}),
+      },
       {
         signal: (desc) => {
           void signaling.send({ kind: desc.type, to: id, sdp: desc.sdp, session }).catch(() => {});
