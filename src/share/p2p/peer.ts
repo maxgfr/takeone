@@ -12,6 +12,7 @@
  * Adapted from veil (github.com/maxgfr/veil, MIT), src/mesh/peer.ts, without
  * the mesh, the perfect negotiation and the in-band handshake.
  */
+import type { ChannelCipher } from "./crypto/channel";
 import { CHANNEL } from "./protocol";
 
 export type LinkState = "connecting" | "open" | "closed";
@@ -23,6 +24,7 @@ export interface Description {
 
 export interface LinkOptions {
   initiator: boolean;
+  cipher: ChannelCipher;
   rtcConfig: RTCConfiguration;
   PC?: typeof RTCPeerConnection;
   gatherTimeoutMs?: number;
@@ -72,7 +74,13 @@ export class Link {
       this.events.open();
     };
     this.dc.onmessage = (e) => {
-      if (this.state === "open") this.events.message(e.data as string | ArrayBuffer);
+      if (this.state !== "open") return;
+      try {
+        if (!(e.data instanceof ArrayBuffer)) throw new Error("plaintext frame");
+        this.events.message(this.o.cipher.open(e.data));
+      } catch {
+        this.close("encrypted channel authentication failed");
+      }
     };
     this.dc.onclose = () => this.close("channel closed");
     this.pc.onconnectionstatechange = () => this.onConnectionState();
@@ -156,8 +164,10 @@ export class Link {
   send(data: string | Uint8Array<ArrayBuffer>): boolean {
     if (!this.open) return false;
     try {
-      if (typeof data === "string") this.dc.send(data);
-      else this.dc.send(data);
+      const frame = this.o.cipher.seal(data);
+      const max = this.maxMessageSize();
+      if (max && frame.byteLength > max) throw new Error("encrypted frame exceeds SCTP limit");
+      this.dc.send(frame);
       return true;
     } catch {
       this.close("send failed");
@@ -187,6 +197,7 @@ export class Link {
   close(reason = "closed", lingerMs = 0): void {
     if (this.state === "closed") return;
     this.state = "closed";
+    this.o.cipher.close();
     clearTimeout(this.connectTimer);
     clearTimeout(this.downTimer);
     this.dc.onclose = null;

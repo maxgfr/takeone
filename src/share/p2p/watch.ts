@@ -9,7 +9,9 @@
  */
 
 import { loadNetConfig, type NetOptions } from "./config";
+import { channelCipher } from "./crypto/channel";
 import { createIdentity } from "./crypto/identity";
+import { createJoinKey, openMediaBox } from "./crypto/media-key";
 import { deriveRoomSecrets } from "./crypto/room";
 import { Link } from "./peer";
 import {
@@ -86,6 +88,8 @@ export function watchVideo(token: string, h: WatchHandlers, net: NetOptions = {}
   let signalingStatus: TransportStatus[] = [];
   let link: Link | null = null;
   let session = "";
+  let viewerId = "";
+  let joinKey: ReturnType<typeof createJoinKey> | null = null;
   let closed = false;
   let hostGone = false;
   let phase: WatchPhase = "searching";
@@ -161,7 +165,15 @@ export function watchVideo(token: string, h: WatchHandlers, net: NetOptions = {}
     clearTimeout(helloTimer);
     if (closed || hostGone) return;
     if (!link && signaling) {
-      void signaling.send({ kind: "hello", to: host }).catch(() => {});
+      try {
+        joinKey ??= createJoinKey();
+        void signaling
+          .send({ kind: "hello", to: host, kemPublic: joinKey.publicText })
+          .catch(() => {});
+      } catch {
+        fail(new Error("Protected media key could not be generated."));
+        return;
+      }
       hellos++;
     }
     // Eager while looking for the video, relaxed once it is here (only stats are at stake).
@@ -176,19 +188,45 @@ export function watchVideo(token: string, h: WatchHandlers, net: NetOptions = {}
       hostGone = true;
       link?.close("host left");
       emitStatus();
-    } else if (msg.kind === "offer" && msg.sdp && msg.session && msg.session !== session) {
+    } else if (
+      msg.kind === "offer" &&
+      msg.sdp &&
+      msg.session &&
+      msg.session !== session &&
+      msg.mediaBox &&
+      joinKey
+    ) {
+      let root: Uint8Array;
+      try {
+        root = openMediaBox(joinKey.secret, msg.mediaBox);
+      } catch {
+        return;
+      }
+      joinKey.secret.fill(0);
+      joinKey = null;
       hostGone = false;
-      connect(msg.session, msg.sdp);
+      try {
+        connect(msg.session, msg.sdp, root);
+      } catch {
+        fail(new Error("Protected media connection could not be established."));
+      } finally {
+        root.fill(0);
+      }
     }
   };
 
   // ── connection ────────────────────────────────────────────────────────────
 
-  const connect = (s: string, sdp: string) => {
+  const connect = (s: string, sdp: string, root: Uint8Array) => {
     link?.close("replaced");
     session = s;
     const l: Link = new Link(
-      { initiator: false, rtcConfig, ...(net.PC ? { PC: net.PC } : {}) },
+      {
+        initiator: false,
+        rtcConfig,
+        cipher: channelCipher(root, host, viewerId, s, false),
+        ...(net.PC ? { PC: net.PC } : {}),
+      },
       {
         signal: (desc) => {
           void signaling
@@ -339,6 +377,8 @@ export function watchVideo(token: string, h: WatchHandlers, net: NetOptions = {}
     clearInterval(ticker);
     clearTimeout(helloTimer);
     if (typeof window !== "undefined") window.removeEventListener("pagehide", close);
+    joinKey?.secret.fill(0);
+    joinKey = null;
     const l = link;
     if (l?.open) {
       send({ t: "bye" });
@@ -355,6 +395,7 @@ export function watchVideo(token: string, h: WatchHandlers, net: NetOptions = {}
   void (async () => {
     try {
       const identity = createIdentity();
+      viewerId = identity.peerId;
       const secrets = deriveRoomSecrets(room.key);
       if (closed) return;
       const s = new RoomSignaling(

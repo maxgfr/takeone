@@ -23,6 +23,8 @@ export class FakeDataChannel extends EventTarget {
   remote: FakeDataChannel | null = null;
   /** Total bytes sent (for assertions). */
   sentBytes = 0;
+  sentFrames = 0;
+  nonPqboxFrames = 0;
 
   constructor(
     readonly label: string,
@@ -39,6 +41,9 @@ export class FakeDataChannel extends EventTarget {
     else if (data instanceof ArrayBuffer) payload = data.slice(0);
     else payload = new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice().buffer;
     this.sentBytes += typeof payload === "string" ? payload.length : payload.byteLength;
+    this.sentFrames++;
+    const wire = typeof payload === "string" ? null : new Uint8Array(payload);
+    if (wire?.[8] !== 0x50 || wire[9] !== 0x51 || wire[10] !== 0x42) this.nonPqboxFrames++;
     setTimeout(() => {
       if (remote?.readyState !== "open") return;
       const ev = new MessageEvent("message", { data: payload });

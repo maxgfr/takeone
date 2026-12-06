@@ -27,11 +27,11 @@
     "@preact/signals": "2.11.4",
     "ai": "7.0.187",
     "gifenc": "1.0.3",
-    "llm-connect": "3.0.1",
+    "llm-connect": "3.0.5",
     "llm-models": "1.16.4",
     "mediabunny": "1.66.5",
     "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
-    "pqbox": "^1.2.0",
+    "pqbox": "1.4.0",
     "preact": "11.2.0",
     "zod": "4.6.7"
   },

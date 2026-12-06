@@ -13,16 +13,16 @@
  * bounded (the stats layer clamps them again against what the host knows).
  */
 import { z } from "zod";
+import { FRAME_OVERHEAD } from "./crypto/channel";
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 3;
 /** The single negotiated DataChannel (both sides create it with this id). */
 export const CHANNEL = { label: "video", id: 0 } as const;
 
 /** Largest file a link can carry: the viewer holds it in memory (as Blobs) before playing. */
 export const MAX_FILE_SIZE = 2 * 1024 ** 3;
 /** Chunk payload when the connection does not say otherwise (safe in every browser). */
-export const DEFAULT_CHUNK = 64 * 1024;
-const MIN_CHUNK = 16 * 1024;
+export const DEFAULT_CHUNK = 64 * 1024 - 8 - FRAME_OVERHEAD;
 /** Largest chunk a viewer accepts (Chrome's SCTP limit). */
 export const MAX_CHUNK = 256 * 1024;
 export const CHUNK_HEADER = 8;
@@ -157,7 +157,10 @@ export function cleanName(name: string): string | null {
 /** The chunk payload for a connection whose SCTP transport allows `maxMessageSize`. */
 export function chunkSize(maxMessageSize?: number | null): number {
   if (!maxMessageSize || !(maxMessageSize > 0)) return DEFAULT_CHUNK;
-  return Math.max(MIN_CHUNK, Math.min(DEFAULT_CHUNK, maxMessageSize - CHUNK_HEADER));
+  return Math.max(
+    1,
+    Math.min(DEFAULT_CHUNK, Math.floor(maxMessageSize) - CHUNK_HEADER - FRAME_OVERHEAD),
+  );
 }
 
 export function encodeChunk(offset: number, data: Uint8Array): Uint8Array<ArrayBuffer> {
