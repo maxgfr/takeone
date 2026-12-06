@@ -16,11 +16,11 @@
         "@preact/signals": "2.11.4",
         "ai": "7.0.187",
         "gifenc": "1.0.3",
-        "llm-connect": "3.0.1",
+        "llm-connect": "3.0.5",
         "llm-models": "1.16.4",
         "mediabunny": "1.66.5",
         "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
-        "pqbox": "^1.2.0",
+        "pqbox": "^1.2.1",
         "preact": "11.2.0",
         "zod": "4.6.7",
       },
@@ -349,7 +349,7 @@
 
     "json-schema-typed": ["json-schema-typed@8.0.2", "", {}, "sha512-fQhoXdcvc3V28x7C7BMs4P5+kNlgUURe2jmUT1T//oBRMDrqy1QPelJimwZGo7Hg9VPV3EQV5Bnq4hbFy2vetA=="],
 
-    "llm-connect": ["llm-connect@3.0.1", "", { "dependencies": { "llm-models": "^1.16.4", "pqbox": "^1.2.0" }, "peerDependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/elevenlabs": "^3.0.0", "@ai-sdk/fal": "^3.0.0", "@ai-sdk/gateway": "^4.0.0", "@ai-sdk/google": "^4.0.0", "@ai-sdk/mistral": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/replicate": "^3.0.0", "@ai-sdk/xai": "^5.0.0", "@huggingface/transformers": "^4.0.0", "ai": "^7.0.0", "onnxruntime-web": ">=1.22.0", "react": ">=18", "webslm": ">=0.1.0 <1.0.0" }, "optionalPeers": ["@ai-sdk/anthropic", "@ai-sdk/elevenlabs", "@ai-sdk/fal", "@ai-sdk/gateway", "@ai-sdk/google", "@ai-sdk/mistral", "@ai-sdk/openai", "@ai-sdk/openai-compatible", "@ai-sdk/replicate", "@ai-sdk/xai", "@huggingface/transformers", "ai", "onnxruntime-web", "react", "webslm"] }, "sha512-Yk/orHUPD1bAxpqPU5MQUfYdKx42UXk9MyDV47u9QIXwoPoiwZ6DzPRzYINnh7nbDZGxiaaAntIR6LHTJswoNw=="],
+    "llm-connect": ["llm-connect@3.0.5", "", { "dependencies": { "llm-models": "^1.16.5", "pqbox": "^1.2.1" }, "peerDependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/elevenlabs": "^3.0.0", "@ai-sdk/fal": "^3.0.0", "@ai-sdk/gateway": "^4.0.0", "@ai-sdk/google": "^4.0.0", "@ai-sdk/mistral": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/replicate": "^3.0.0", "@ai-sdk/xai": "^5.0.0", "@huggingface/transformers": "^4.0.0", "ai": "^7.0.0", "onnxruntime-web": ">=1.22.0", "react": ">=18", "webslm": ">=0.1.0 <1.0.0" }, "optionalPeers": ["@ai-sdk/anthropic", "@ai-sdk/elevenlabs", "@ai-sdk/fal", "@ai-sdk/gateway", "@ai-sdk/google", "@ai-sdk/mistral", "@ai-sdk/openai", "@ai-sdk/openai-compatible", "@ai-sdk/replicate", "@ai-sdk/xai", "@huggingface/transformers", "ai", "onnxruntime-web", "react", "webslm"] }, "sha512-y9zeH/peuyXeK5YjUFSqNasZ7/8fsay/qwJj9NlvfbhmdTxpbsYRUl7hNIdPgScTGb1e4oGVrbDXWfIc/GIFzw=="],
 
     "llm-models": ["llm-models@1.16.4", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.0", "commander": "^15.0.0", "zod": "^4.6.6" }, "bin": { "llm-models": "bin/llm-models.js" } }, "sha512-bMbrndhR4fLDxGcFQzqyy9Y9bmDNPaqoZ6qOdLTTRlMN59aSrcDQ5fKGZ6GHgnBFKgrQYgCue1LvbrlHtHmHZg=="],
 
@@ -403,7 +403,7 @@
 
     "playwright-core": ["playwright-core@1.65.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw=="],
 
-    "pqbox": ["pqbox@1.2.0", "", {}, "sha512-6iyJc+HYpmoKGi4nbKcas1NxUQhY1/0C97LeQ3eDKEV0VNum72LVPlO3UQatoukENL0+jATnADYJaQa4nnwdEg=="],
+    "pqbox": ["pqbox@1.2.1", "", {}, "sha512-QoFtmDOL+aheeJvzvRQk8GGzrSyb2tYGH7xFvJLn+dBHYLT1z8cwAHsPKs+FHSNfb19TxTCDJl1tVFUAEdheMg=="],
 
     "preact": ["preact@11.2.0", "", { "peerDependencies": { "preact-render-to-string": ">=6.7.0" }, "optionalPeers": ["preact-render-to-string"] }, "sha512-/HfHI/7N84e6GrWBJ3J280z3mLaRJiDcSvj/A+y/4AbLnND/1UlGHe1sR6oYuTGwId0nP7dqDU9OnLxMPZ7xBg=="],
 
@@ -483,10 +483,14 @@
 
     "express/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
+    "llm-connect/llm-models": ["llm-models@1.16.5", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.0", "commander": "^15.1.0", "zod": "^4.6.6" }, "bin": { "llm-models": "bin/llm-models.js" } }, "sha512-Qf5jz5zhEZveSTY7ydh5ijVo7ULeZYa2bEcaIul2YRNo29eGFAPNUBVejxbYAShPkiZnHGgFchdz18DNK+wqNg=="],
+
     "negotiator/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
     "onnxruntime-node/onnxruntime-common": ["onnxruntime-common@1.30.0", "", {}, "sha512-7fdVWjAID1dVhH/G8qK3APARunV4VkBFoCQAP7qp4Wkab0mrorvmc+sqiT+mKXOzDqdjN5j+/Z9nb4gzNPWcyA=="],
 
     "type-is/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
+
+    "llm-connect/llm-models/commander": ["commander@15.1.0", "", {}, "sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ=="],
   }
 }
