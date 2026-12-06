@@ -71,7 +71,7 @@ function viewer(
 
 describe("share link", () => {
   test("a viewer downloads the file byte for byte and its stats reach the host", async () => {
-    const { net } = setup();
+    const { net, pcs } = setup();
     const data = randomBytes(3 * 1024 * 1024 + 123);
     const file = new Blob([data], { type: "video/webm" });
     let viewers: ViewerState[] = [];
@@ -94,6 +94,9 @@ describe("share link", () => {
     expect(v.got.blob?.type).toBe("video/webm");
     expect(new Uint8Array(await (v.got.blob as Blob).arrayBuffer())).toEqual(data);
     expect(v.got.status.at(-1)?.phase).toBe("ready");
+    const channels = pcs.flatMap((pc) => pc.channels);
+    expect(channels.reduce((count, ch) => count + ch.sentFrames, 0)).toBeGreaterThan(0);
+    expect(channels.every((ch) => ch.nonPqboxFrames === 0)).toBe(true);
 
     v.handle.setName("  Ada ");
     v.handle.react("👍", 2);
