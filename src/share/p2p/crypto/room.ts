@@ -12,7 +12,7 @@ import { type Bytes, utf8 } from "./bytes";
 
 export const ROOM_KEY_BYTES = 32;
 const DAY_MS = 86_400_000;
-const SALT = utf8("takeone/share/v2");
+const SALT = utf8("takeone/share/v3");
 
 export function newRoomKey(): Bytes {
   return generateKey() as Bytes;

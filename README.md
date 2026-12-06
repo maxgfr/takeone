@@ -76,15 +76,16 @@ video row to select, `Delete` cuts the selection or the selected words, `⌘Z` /
   and its default suite `pqbox-max`. Each message is encrypted with XChaCha20-Poly1305 under a key
   derived with HKDF-SHA-256 from a random 256-bit room key, and signed with a hybrid post-quantum
   signature (ML-DSA-87 + ECDSA P-384, both must verify). The room key travels only in the link's
-  fragment, which browsers never send to a server, so there is no key exchange and no ML-KEM; there
-  is no password either, so no Argon2id. A peer's id is the SHA-256 fingerprint of its signing
+  fragment, which browsers never send to a server. There is no password or Argon2id. A peer's id is the SHA-256 fingerprint of its signing
   key, and the link pins the author's, so another viewer cannot pose as the author.
 - The video and control messages are also encrypted at the application layer, in PQBox
-  XChaCha20-Poly1305 frames, independently of the browser's DTLS. Separate keys bind each
-  direction to the signed peer identities and fresh negotiation; an authenticated counter
-  rejects replay and reordering. Version 3 links require this transport and do not fall back to
-  plaintext frames; recreate ephemeral links made with older versions.
-- The room key protects against external observers; anyone who has that link has its secret.
+  XChaCha20-Poly1305 frames, independently of the browser's DTLS. A fresh random media key
+  is sealed with PQBox's hybrid ML-KEM-1024 + P-384 KEM to each viewer's ephemeral public key.
+  The signed signaling exchanges authenticate the key exchange. Separate keys bind each direction
+  to the signed peer identities and fresh negotiation; an authenticated counter rejects replay
+  and reordering. Version 4 links require this transport and do not fall back to plaintext frames;
+  recreate ephemeral links made with older versions.
+- The room key protects against external observers; anyone who has that link can join and read signaling, but cannot derive other connections' media keys from the link alone.
   Nostr requires secp256k1 Schnorr signatures over already sealed messages, and pages and external
   APIs still use the browser's TLS. Neither is a PQ transport guarantee.
 - The AI key is encrypted at rest by llm-connect with pqbox (XChaCha20-Poly1305 under a random

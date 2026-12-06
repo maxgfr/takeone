@@ -15,7 +15,7 @@
 import { z } from "zod";
 import { FRAME_OVERHEAD } from "./crypto/channel";
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 /** The single negotiated DataChannel (both sides create it with this id). */
 export const CHANNEL = { label: "video", id: 0 } as const;
 

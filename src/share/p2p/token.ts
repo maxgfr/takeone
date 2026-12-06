@@ -13,8 +13,8 @@ import { type Bytes, concat, fromB64u, fromHex, toB64u, toHex } from "./crypto/b
 import { isPeerId, PEER_ID_BYTES } from "./crypto/identity";
 import { ROOM_KEY_BYTES } from "./crypto/room";
 
-// v3 requires application-layer encrypted frames; old links must be recreated.
-const VERSION = 3;
+// v4 requires pairwise PQ KEM protection; old links must be recreated.
+const VERSION = 4;
 const HOST_BYTES = PEER_ID_BYTES;
 const TOKEN_BYTES = 1 + ROOM_KEY_BYTES + HOST_BYTES;
 export const TOKEN_LENGTH = Math.ceil((TOKEN_BYTES * 4) / 3);

@@ -26,7 +26,7 @@ describe("token", () => {
     const token = encodeToken({ key: newRoomKey(), host: HOST });
     expect(decodeToken(token.slice(1))).toBeNull();
     expect(decodeToken(`${token}A`)).toBeNull();
-    expect(decodeToken(`B${token.slice(1)}`)).toBeNull();
+    expect(decodeToken(`A${token.slice(1)}`)).toBeNull();
     expect(decodeToken("a".repeat(TOKEN_LENGTH))).toBeNull();
     expect(decodeToken("")).toBeNull();
     expect(decodeToken(`${token.slice(0, -1)}!`)).toBeNull();

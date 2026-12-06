@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { generateKey, sign, signKeygen } from "pqbox";
 import { fromB64u, randomBytes } from "../crypto/bytes";
 import { createIdentity, peerIdOf, verifySignature } from "../crypto/identity";
+import { createJoinKey, createMediaBox } from "../crypto/media-key";
 import {
   EnvelopeOpener,
   expandSdp,
@@ -45,8 +46,37 @@ describe("envelope", () => {
 
   test("envelopes stay small enough for relays and trackers", async () => {
     const { key, topic } = await setup();
-    const { wire } = await sealEnvelope(key, topic, FROM, { kind: "offer", to: TO, sdp: SDP });
-    expect(wire.length).toBeLessThan(16_000);
+    const join = createJoinKey();
+    const media = createMediaBox(join.publicText);
+    try {
+      const { wire, message } = await sealEnvelope(key, topic, FROM, {
+        kind: "offer",
+        to: TO,
+        sdp: SDP,
+        mediaBox: media.box,
+      });
+      const { pub, sig, ...unsigned } = message;
+      expect(verifySignature(fromB64u(pub), fromB64u(sig), signedEnvelopeBytes(unsigned))).toBe(
+        true,
+      );
+      expect(
+        verifySignature(
+          fromB64u(pub),
+          fromB64u(sig),
+          signedEnvelopeBytes({ ...unsigned, mediaBox: "" }),
+        ),
+      ).toBe(false);
+      expect(wire.length).toBeLessThan(16_000);
+      const hello = await sealEnvelope(key, topic, FROM, {
+        kind: "hello",
+        to: TO,
+        kemPublic: join.publicText,
+      });
+      expect(hello.wire.length).toBeLessThan(16_000);
+    } finally {
+      join.secret.fill(0);
+      media.key.fill(0);
+    }
   });
 
   test("an envelope forged with another key is rejected", async () => {

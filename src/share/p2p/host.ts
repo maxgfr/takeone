@@ -14,6 +14,7 @@ import { loadNetConfig, type NetOptions } from "./config";
 import { randomBytes, toB64u } from "./crypto/bytes";
 import { channelCipher } from "./crypto/channel";
 import { createIdentity, isPeerId } from "./crypto/identity";
+import { createMediaBox } from "./crypto/media-key";
 import { deriveRoomSecrets, newRoomKey } from "./crypto/room";
 import { Link } from "./peer";
 import {
@@ -166,13 +167,13 @@ export async function hostVideo(opts: HostOptions): Promise<HostHandle> {
   function onSignal(msg: SignalMessage): void {
     if (stopped || !isPeerId(msg.from)) return;
     const rec = records.get(msg.from);
-    if (msg.kind === "hello") onHello(msg.from, rec);
+    if (msg.kind === "hello" && msg.kemPublic) onHello(msg.from, msg.kemPublic, rec);
     else if (msg.kind === "answer" && rec?.link && msg.sdp && msg.session === rec.session)
       void rec.link.acceptRemote({ type: "answer", sdp: msg.sdp });
     else if (msg.kind === "bye" && rec?.link) rec.link.close("left");
   }
 
-  function onHello(from: string, existing: ViewerRecord | undefined): void {
+  function onHello(from: string, publicText: string, existing: ViewerRecord | undefined): void {
     const now = Date.now();
     if (existing?.link?.open) return;
     // A connection attempt in progress: let it finish (or time out) first.
@@ -199,25 +200,35 @@ export async function hostVideo(opts: HostOptions): Promise<HostHandle> {
       rec.state.connected = false;
       records.set(from, rec);
     }
-    connect(rec);
+    connect(rec, publicText);
   }
 
-  function connect(rec: ViewerRecord): void {
+  function connect(rec: ViewerRecord, publicText: string): void {
+    let media: ReturnType<typeof createMediaBox>;
+    try {
+      media = createMediaBox(publicText);
+    } catch {
+      return;
+    }
     rec.link?.close("replaced");
     const session = toB64u(randomBytes(12));
     const id = rec.state.id;
     rec.session = session;
     rec.lastOffer = Date.now();
+    const cipher = channelCipher(media.key, identity.peerId, id, session, true);
+    media.key.fill(0);
     const l: Link = new Link(
       {
         initiator: true,
         rtcConfig,
-        cipher: channelCipher(key, identity.peerId, id, session, true),
+        cipher,
         ...(opts.PC ? { PC: opts.PC } : {}),
       },
       {
         signal: (desc) => {
-          void signaling.send({ kind: desc.type, to: id, sdp: desc.sdp, session }).catch(() => {});
+          void signaling
+            .send({ kind: desc.type, to: id, sdp: desc.sdp, session, mediaBox: media.box })
+            .catch(() => {});
         },
         open: () => {
           const now = Date.now();

@@ -1,6 +1,6 @@
 /**
  * Application-layer protection for the ordered, reliable DataChannel.
- * The 256-bit room secret is already distributed out of band in the link.
+ * The independent 256-bit media root is established with a hybrid PQ KEM.
  * Derive separate keys from the signed sender/receiver identities and fresh
  * negotiation id. Use PQBox's versioned AEAD with a sequence in AAD; no
  * plaintext, unverified frame or replay is delivered to the application.
@@ -35,23 +35,23 @@ export interface ChannelCipher {
 }
 
 export function channelCipher(
-  roomKey: Uint8Array,
+  sessionKey: Uint8Array,
   host: string,
   viewer: string,
   session: string,
   initiator: boolean,
 ): ChannelCipher {
-  if (roomKey.length !== 32) throw new Error("invalid room key");
+  if (sessionKey.length !== 32) throw new Error("invalid media key");
   const ctx = context(host, viewer, session);
   const key = (direction: string) =>
-    hkdfSha256(roomKey, {
-      salt: utf8("takeone/v3/channel-key"),
+    hkdfSha256(sessionKey, {
+      salt: utf8("takeone/v4/channel-key"),
       info: concat(utf8(direction), ctx),
       length: 32,
     }) as Bytes;
   const outgoing = key(initiator ? "host" : "viewr");
   const incoming = key(initiator ? "viewr" : "host");
-  const aad = (seq: number) => concat(utf8("takeone/v3/channel-frame"), ctx, seqBytes(seq));
+  const aad = (seq: number) => concat(utf8("takeone/v4/channel-frame"), ctx, seqBytes(seq));
   let sent = 0;
   let received = 0;
   let closed = false;

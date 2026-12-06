@@ -36,6 +36,7 @@ import {
   SIGNATURE_BYTES,
   verifySignature,
 } from "../crypto/identity";
+import { KEM_PUBLIC_LENGTH, MEDIA_BOX_LENGTH } from "../crypto/media-key";
 import type { SignalKind, SignalMessage } from "./types";
 
 export const MAX_AGE_MS = 120_000;
@@ -48,7 +49,7 @@ const SIG_LENGTH = b64uLength(SIGNATURE_BYTES);
 const MAX_WIRE = 100_000;
 
 function aad(topic: Uint8Array, from: string): Bytes {
-  return concat(utf8("takeone/env/v2|"), utf8(toHex(topic)), utf8(`|${from}`));
+  return concat(utf8("takeone/env/v3|"), utf8(toHex(topic)), utf8(`|${from}`));
 }
 
 /** SDP uses CRLF line endings; LF is enough on the wire and restored on open (lossless). */
@@ -99,8 +100,13 @@ export type EnvelopeSigner = Pick<Identity, "peerId" | "publicKey" | "sign">;
 
 /** What the sender signs. */
 export function signedEnvelopeBytes(m: Omit<SignalMessage, "pub" | "sig">): Bytes {
-  const head = `takeone/env-sig/v2|${m.id}|${m.from}|${m.to ?? ""}|${m.ts}|${m.kind}|${m.session ?? ""}|`;
-  return concat(utf8(head), sha256(utf8(minimizeSdp(m.sdp ?? ""))));
+  const head = `takeone/env-sig/v3|${m.id}|${m.from}|${m.to ?? ""}|${m.ts}|${m.kind}|${m.session ?? ""}|`;
+  return concat(
+    utf8(head),
+    sha256(utf8(minimizeSdp(m.sdp ?? ""))),
+    sha256(utf8(m.kemPublic ?? "")),
+    sha256(utf8(m.mediaBox ?? "")),
+  );
 }
 
 export async function sealEnvelope(
@@ -111,7 +117,7 @@ export async function sealEnvelope(
   now: number = Date.now(),
 ): Promise<{ wire: string; message: SignalMessage }> {
   const from = signer.peerId;
-  const unsigned = { v: 2 as const, id: newEnvelopeId(), from, ts: now, ...msg };
+  const unsigned = { v: 3 as const, id: newEnvelopeId(), from, ts: now, ...msg };
   const sig = signer.sign(signedEnvelopeBytes(unsigned));
   const message: SignalMessage = { ...unsigned, pub: toB64u(signer.publicKey), sig: toB64u(sig) };
   const json = JSON.stringify(
@@ -124,7 +130,7 @@ export async function sealEnvelope(
 function validate(x: unknown, from: string): SignalMessage | null {
   if (typeof x !== "object" || x === null) return null;
   const m = x as Record<string, unknown>;
-  if (m.v !== 2 || m.from !== from) return null;
+  if (m.v !== 3 || m.from !== from) return null;
   if (typeof m.id !== "string" || !/^[A-Za-z0-9_-]{16}$/.test(m.id)) return null;
   if (typeof m.ts !== "number" || !Number.isFinite(m.ts)) return null;
   if (typeof m.kind !== "string" || !KINDS.includes(m.kind as SignalKind)) return null;
@@ -132,10 +138,14 @@ function validate(x: unknown, from: string): SignalMessage | null {
   if (m.sdp !== undefined && (typeof m.sdp !== "string" || m.sdp.length > 32_768)) return null;
   if (m.session !== undefined && (typeof m.session !== "string" || m.session.length > 64))
     return null;
+  const field = (value: unknown, length: number) =>
+    typeof value === "string" && value.length === length && /^[A-Za-z0-9_-]+$/.test(value);
+  if (m.kemPublic !== undefined && !field(m.kemPublic, KEM_PUBLIC_LENGTH)) return null;
+  if (m.mediaBox !== undefined && !field(m.mediaBox, MEDIA_BOX_LENGTH)) return null;
   if (typeof m.pub !== "string" || m.pub.length !== PUB_LENGTH) return null;
   if (typeof m.sig !== "string" || m.sig.length !== SIG_LENGTH) return null;
   const out: SignalMessage = {
-    v: 2,
+    v: 3,
     id: m.id,
     from,
     ts: m.ts,
@@ -146,6 +156,8 @@ function validate(x: unknown, from: string): SignalMessage | null {
   if (m.to !== undefined) out.to = m.to as string;
   if (m.sdp !== undefined) out.sdp = expandSdp(m.sdp as string);
   if (m.session !== undefined) out.session = m.session as string;
+  if (m.kemPublic !== undefined) out.kemPublic = m.kemPublic as string;
+  if (m.mediaBox !== undefined) out.mediaBox = m.mediaBox as string;
   return out;
 }
 
