@@ -25,7 +25,7 @@
     "@jitsi/rnnoise-wasm": "0.2.1",
     "@noble/curves": "2.4.0",
     "@preact/signals": "2.11.4",
-    "ai": "7.0.187",
+    "ai": "7.1.0",
     "gifenc": "1.0.3",
     "llm-connect": "3.0.7",
     "llm-models": "1.16.5",
