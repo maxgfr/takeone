@@ -91,3 +91,24 @@ test("the edit exports to MP4 (with its sound), a vertical version, HTML, GIF an
   await expect(dialog.getByRole("button", { name: "Share the last video live" })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("an export without sound, for want of an audio encoder, says so", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await context.grantPermissions(["camera", "microphone"]);
+  await page.addInitScript(() => {
+    AudioEncoder.isConfigSupported = async (config) => ({ supported: false, config });
+  });
+  await recordTake(page, "No encoder");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export and share" });
+  await dialog.getByLabel("Resolution").selectOption("720");
+  const download = page.waitForEvent("download", { timeout: 90_000 });
+  await dialog.getByRole("button", { name: "Export", exact: true }).click();
+  const file = await readFile(await (await download).path());
+  expect(file.includes("mp4a") || file.includes("Opus")).toBe(false);
+  await expect(page.locator(".toast-error")).toContainText("without its sound");
+  await expect(page.locator(".toast", { hasText: "Exported." })).toHaveCount(0);
+});

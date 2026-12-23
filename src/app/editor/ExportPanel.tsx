@@ -126,6 +126,7 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
     // Captions burned into the picture, in the language shown in the editor.
     // The HTML page's player draws its own captions (and switches language): never twice.
     const overlay = burn.value && kind.value !== "html" ? burnCaptions : undefined;
+    let silent = false;
     try {
       await flushSave();
       const current = project.value ?? p;
@@ -171,6 +172,9 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
             fps: fps.value,
             ...(format ? { aspect: format } : {}),
             ...(overlay ? { overlay } : {}),
+            onSilent: () => {
+              silent = true;
+            },
             onProgress,
             signal: ctrl.signal,
           });
@@ -181,7 +185,13 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
           } else download(blob, fileName(current.title, container));
         }
       }
-      toast("Exported.", "success");
+      if (silent)
+        toast(
+          "Exported without its sound: this browser cannot encode audio. Try a recent Chrome or Edge.",
+          "error",
+          12_000,
+        );
+      else toast("Exported.", "success");
     } catch (err) {
       toast(errorText(err), "error", 8000);
     } finally {

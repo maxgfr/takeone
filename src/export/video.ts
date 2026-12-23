@@ -20,6 +20,8 @@ export interface VideoOptions {
   /** Another format than the project's own. */
   aspect?: Aspect;
   overlay?: Overlay;
+  /** Told when the edit has sound this browser cannot encode: the video comes without it. */
+  onSilent?: () => void;
   onProgress?: Progress;
   signal?: AbortSignal;
 }
@@ -92,6 +94,7 @@ export async function renderVideo(project: Project, opts: VideoOptions): Promise
   const audio =
     sound && audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: 160_000 }) : null;
   if (audio) output.addAudioTrack(audio);
+  else if (sound) opts.onSilent?.();
   await output.start();
   if (audio && sound) await audio.add(toAudioBuffer(sound));
 
