@@ -178,7 +178,8 @@ export async function migrateMedia(ids?: readonly string[]): Promise<void> {
 /**
  * Removes the media folders of projects that no longer exist. Only folders
  * untouched for a day, so a take being recorded in another tab is never removed;
- * a project this version cannot read keeps its media.
+ * a project this version cannot read keeps its media, and so does a take still
+ * to recover (its note is there).
  */
 export async function sweepOrphanMedia(ids?: readonly string[], now = Date.now()): Promise<void> {
   const projects = await projectsDir(false);
@@ -189,18 +190,22 @@ export async function sweepOrphanMedia(ids?: readonly string[], now = Date.now()
   for (const [id, entry] of dirs) {
     if (known.has(id) || entry.kind !== "directory") continue;
     let newest = 0;
+    let toRecover = false;
     try {
       for await (const f of (entry as FileSystemDirectoryHandle).values()) {
+        toRecover ||= f.name.endsWith(TAKE_NOTE);
         if (f.kind === "file")
           newest = Math.max(newest, (await (f as FileSystemFileHandle).getFile()).lastModified);
       }
     } catch {
       continue;
     }
-    if (now - newest > ORPHAN_AGE_MS)
+    if (!toRecover && now - newest > ORPHAN_AGE_MS)
       await projects.removeEntry(id, { recursive: true }).catch(() => undefined);
   }
 }
+/** What the key of a take's note ends with (see capture/recover). */
+export const TAKE_NOTE = "-take";
 const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;
 
 type Writable = FileSystemFileHandle & {

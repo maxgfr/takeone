@@ -20,10 +20,10 @@ import {
   mediaKeys,
   putMedia,
   saveProject,
+  TAKE_NOTE,
 } from "../model/store";
 import { fileSeconds, finalizeMedia } from "./finalize";
 
-const NOTE = "-take";
 const lockName = (clipId: string) => `takeone-take-${clipId}`;
 
 /** Every file a take may have on disk: the recorded ones, their seekable copies, the still, the note. */
@@ -31,18 +31,18 @@ export function takeFiles(clip: Pick<Clip, "id" | "screen" | "camera" | "mic">):
   const media = [clip.screen, clip.camera, clip.mic].flatMap((m) =>
     m ? [m.key, `${m.key}-r`] : [],
   );
-  return [...media, `${clip.id}-poster`, `${clip.id}${NOTE}`];
+  return [...media, `${clip.id}-poster`, `${clip.id}${TAKE_NOTE}`];
 }
 
 /** Writes the note of a take being recorded; best effort, the take does not wait for it. */
 export async function noteTake(projectId: string, title: string, clip: Clip): Promise<void> {
   const note = new Blob([JSON.stringify({ title, clip })], { type: "application/json" });
-  await putMedia(projectId, `${clip.id}${NOTE}`, note);
+  await putMedia(projectId, `${clip.id}${TAKE_NOTE}`, note);
 }
 
 /** The take is kept: nothing to recover. */
 export async function forgetNote(projectId: string, clipId: string): Promise<void> {
-  await deleteMedia(projectId, `${clipId}${NOTE}`);
+  await deleteMedia(projectId, `${clipId}${TAKE_NOTE}`);
 }
 
 /** Says this tab has the take in hand, until the function returned is called or the tab closes. */
@@ -118,6 +118,9 @@ async function recoverTake(projectId: string, key: string): Promise<string | nul
     poster: (await getMedia(projectId, poster)) ? poster : null,
   });
   if (take.duration < 0.5) {
+    // A file whose length cannot be read is not an empty one: left for a later visit.
+    const files = [take.screen, take.camera, take.mic];
+    if (files.some((m) => m && (m.duration === 0 || m.duration >= 0.5))) return null;
     for (const k of takeFiles(clip)) await deleteMedia(projectId, k).catch(() => undefined);
     return null;
   }
@@ -131,9 +134,9 @@ export async function recoverTakes(): Promise<string[]> {
   const titles: string[] = [];
   // Without locks there is no telling a take being recorded in another tab from an abandoned one.
   if (!navigator.locks) return titles;
-  for (const { projectId, key } of await mediaKeys(NOTE)) {
+  for (const { projectId, key } of await mediaKeys(TAKE_NOTE)) {
     await navigator.locks.request(
-      lockName(key.slice(0, -NOTE.length)),
+      lockName(key.slice(0, -TAKE_NOTE.length)),
       { ifAvailable: true },
       async (lock) => {
         const title = lock ? await recoverTake(projectId, key).catch(() => null) : null;
