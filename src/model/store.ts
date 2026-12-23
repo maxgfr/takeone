@@ -48,11 +48,17 @@ async function store(name: "projects" | "media", mode: IDBTransactionMode = "rea
 
 // --- Projects ---------------------------------------------------------------
 
-/** Saves a project, with the takes another tab added to it meanwhile; returns what was saved. */
+/**
+ * Saves a project, with the takes another tab added to it meanwhile; returns what was saved. What
+ * is stored under its id but cannot be read (a newer version saved it) is never replaced.
+ */
 export async function saveProject(p: Project): Promise<Project> {
   const projects = await store("projects", "readwrite");
-  const stored = parseProject(await done(projects.get(p.id)));
-  const next = { ...(stored.ok ? withStoredTakes(p, stored.project) : p), updatedAt: Date.now() };
+  const raw: unknown = await done(projects.get(p.id));
+  const stored = raw === undefined ? null : parseProject(raw);
+  if (stored && !stored.ok)
+    throw new Error("Another version of takeone saved this video. Reload the page to open it.");
+  const next = { ...(stored ? withStoredTakes(p, stored.project) : p), updatedAt: Date.now() };
   await done(projects.put(next));
   return next;
 }

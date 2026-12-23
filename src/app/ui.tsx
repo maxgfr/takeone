@@ -1,7 +1,7 @@
 /** Small shared UI pieces: icons, buttons, dialogs, toasts. */
 import { signal } from "@preact/signals";
 import type { ButtonHTMLAttributes, ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 const PATHS = {
   record:
@@ -126,7 +126,8 @@ export function Modal({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // A layout effect: a plain one is cleaned up once the dialog has left the page, too late for it.
+  useLayoutEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
     // Closed rather than just removed: the focus goes back to what opened it.
