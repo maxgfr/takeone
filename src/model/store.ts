@@ -2,14 +2,16 @@
  * Storage on this device. A project's JSON lives in IndexedDB and is rewritten
  * on every edit; its media (minutes of video) live in the Origin Private File
  * System, written chunk by chunk while recording so a long take never sits in
- * memory, under `takeone/projects/<id>/<key>`. Without OPFS, media fall back to
- * IndexedDB blobs.
+ * memory, under `takeone/projects/<id>/<key>`. A file being recorded is a row
+ * of parts (`<key>`, `<key>.1`, `<key>.2`…), each closed after a few seconds: a
+ * file is only on disk once closed, so a full disk or a closed tab costs the
+ * last seconds, not the take. Without OPFS, media fall back to IndexedDB blobs.
  *
  * The origin (maxgfr.github.io) is shared by every project page, and so are its
  * OPFS root and its quota: our files live under a `takeone` directory, and a
  * take that cannot be kept is deleted rather than left to fill the disk.
  */
-import { type Project, parseProject } from "./project";
+import { type Project, parseProject, withStoredTakes } from "./project";
 
 const DB_NAME = "takeone";
 const DB_VERSION = 1;
@@ -46,8 +48,13 @@ async function store(name: "projects" | "media", mode: IDBTransactionMode = "rea
 
 // --- Projects ---------------------------------------------------------------
 
-export async function saveProject(p: Project): Promise<void> {
-  await done((await store("projects", "readwrite")).put({ ...p, updatedAt: Date.now() }));
+/** Saves a project, with the takes another tab added to it meanwhile; returns what was saved. */
+export async function saveProject(p: Project): Promise<Project> {
+  const projects = await store("projects", "readwrite");
+  const stored = parseProject(await done(projects.get(p.id)));
+  const next = { ...(stored.ok ? withStoredTakes(p, stored.project) : p), updatedAt: Date.now() };
+  await done(projects.put(next));
+  return next;
 }
 
 export async function getProject(id: string): Promise<Project | null> {
@@ -66,6 +73,11 @@ export async function listProjects(): Promise<Project[]> {
       return res.ok ? [res.project] : [];
     })
     .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** The id of every project stored, the ones this version cannot read included. */
+async function projectIds(): Promise<string[]> {
+  return (await done((await store("projects")).getAllKeys())).map(String);
 }
 
 export async function deleteProject(id: string): Promise<void> {
@@ -158,14 +170,14 @@ export async function migrateMedia(ids?: readonly string[]): Promise<void> {
 }
 
 /**
- * Removes the media folders of projects that no longer exist: a take whose tab
- * closed before it was kept. Only folders untouched for a day, so a take being
- * recorded in another tab is never removed.
+ * Removes the media folders of projects that no longer exist. Only folders
+ * untouched for a day, so a take being recorded in another tab is never removed;
+ * a project this version cannot read keeps its media.
  */
 export async function sweepOrphanMedia(ids?: readonly string[], now = Date.now()): Promise<void> {
   const projects = await projectsDir(false);
   if (!projects) return;
-  const known = new Set(ids ?? (await listProjects()).map((p) => p.id));
+  const known = new Set(ids ?? (await projectIds()));
   const dirs: [string, FileSystemHandle][] = [];
   for await (const pair of projects.entries()) dirs.push(pair);
   for (const [id, entry] of dirs) {
@@ -189,52 +201,98 @@ type Writable = FileSystemFileHandle & {
   createWritable?: () => Promise<FileSystemWritableFileStream>;
 };
 
-/** Appends chunks to one media file as they arrive; `close` resolves once it is all on disk. */
+/**
+ * Appends chunks to one media file as they arrive; `close` resolves once it is all on disk, or
+ * rejects when some of it is not (what was `saved` before stays there).
+ */
 export interface MediaWriter {
+  /** Bytes on disk for good, whatever happens next. */
+  readonly saved: number;
   write(chunk: Blob): Promise<void>;
   close(type: string): Promise<void>;
   abort(): Promise<void>;
 }
 
+/** Chunks (a second each, while recording) in a part of a file. */
+const PART_CHUNKS = 5;
+const partName = (key: string, i: number) => (i === 0 ? key : `${key}.${i}`);
+
 export async function mediaWriter(projectId: string, key: string): Promise<MediaWriter> {
   const dir = await projectDir(projectId, true);
-  const handle = (await dir?.getFileHandle(key, { create: true })) as Writable | undefined;
-  let stream: FileSystemWritableFileStream | null = null;
-  try {
-    stream = handle?.createWritable ? await handle.createWritable() : null;
-  } catch (err) {
-    await dir?.removeEntry(key).catch(() => undefined);
-    throw err;
-  }
+  let part = 0;
+  const open = async (): Promise<FileSystemWritableFileStream | null> => {
+    const name = partName(key, part);
+    const handle = (await dir?.getFileHandle(name, { create: true })) as Writable | undefined;
+    try {
+      return handle?.createWritable ? await handle.createWritable() : null;
+    } catch (err) {
+      await dir?.removeEntry(name).catch(() => undefined);
+      throw err;
+    }
+  };
+  let stream = await open();
   if (stream) {
-    const s = stream;
     // Writes are queued: MediaRecorder hands chunks faster than a disk may take them.
     let queue = Promise.resolve();
+    let saved = 0;
+    let bytes = 0;
+    let chunks = 0;
+    const closePart = async () => {
+      await stream?.close();
+      stream = null;
+      saved += bytes;
+      bytes = 0;
+      chunks = 0;
+      part++;
+    };
+    const append = async (chunk: Blob) => {
+      stream ??= await open();
+      await stream?.write(chunk);
+      bytes += chunk.size;
+      if (++chunks >= PART_CHUNKS) await closePart();
+    };
+    // Full or failed: let go of the part rather than keep it locked, and leave no empty file.
+    const drop = async () => {
+      if (!stream) return;
+      await stream.abort().catch(() => undefined);
+      stream = null;
+      await dir?.removeEntry(partName(key, part)).catch(() => undefined);
+    };
     return {
-      write: (chunk) => (queue = queue.then(() => s.write(chunk))),
+      get saved() {
+        return saved;
+      },
+      write: (chunk) => (queue = queue.then(() => append(chunk))),
       close: async () => {
         try {
           await queue;
-          await s.close();
+          if (stream) await closePart();
         } catch (err) {
-          // Full or failed: let go of the file rather than keep it locked.
-          await s.abort().catch(() => undefined);
+          await drop();
           throw err;
         }
       },
       abort: async () => {
         await queue.catch(() => undefined);
-        await s.abort().catch(() => undefined);
+        await drop();
       },
     };
   }
   // No writable OPFS (older Safari): keep the chunks, store one blob at the end.
   const chunks: Blob[] = [];
+  let saved = 0;
   return {
+    get saved() {
+      return saved;
+    },
     write: async (chunk) => {
       chunks.push(chunk);
     },
-    close: async (type) => putMedia(projectId, key, new Blob(chunks, { type })),
+    close: async (type) => {
+      const blob = new Blob(chunks, { type });
+      await putMedia(projectId, key, blob);
+      saved = blob.size;
+    },
     abort: async () => {
       chunks.length = 0;
     },
@@ -263,22 +321,54 @@ export async function putMedia(projectId: string, key: string, blob: Blob): Prom
 export async function getMedia(projectId: string, key: string, type = ""): Promise<Blob | null> {
   for (const dir of [await projectDir(projectId, false), await legacyProjectDir(projectId)]) {
     if (!dir) continue;
+    const parts: File[] = [];
     try {
-      const file = await (await dir.getFileHandle(key)).getFile();
-      return type && file.type !== type ? new Blob([file], { type }) : file;
-    } catch {
-      // Not there: maybe in the old place, or in IndexedDB.
+      for (;;) {
+        const handle = await dir.getFileHandle(partName(key, parts.length));
+        parts.push(await handle.getFile());
+      }
+    } catch (err) {
+      // The end of the parts, or not there: maybe in the old place, or in IndexedDB.
+      if (parts.length && (err as Error).name !== "NotFoundError") throw err;
     }
+    const file = parts[0];
+    if (!file) continue;
+    return parts.length > 1 || (type && file.type !== type) ? new Blob(parts, { type }) : file;
   }
   const blob = (await done((await store("media")).get(`${projectId}:${key}`))) as Blob | undefined;
   return blob ?? null;
 }
 
+/** Every media file whose key ends with `suffix`, in any project's folder. */
+export async function mediaKeys(suffix: string): Promise<{ projectId: string; key: string }[]> {
+  const out: { projectId: string; key: string }[] = [];
+  const projects = await projectsDir(false);
+  if (!projects) return out;
+  for await (const [projectId, entry] of projects.entries()) {
+    if (entry.kind !== "directory") continue;
+    for await (const key of (entry as FileSystemDirectoryHandle).keys())
+      if (key.endsWith(suffix)) out.push({ projectId, key });
+  }
+  return out;
+}
+
 export async function deleteMedia(projectId: string, key: string): Promise<void> {
   for (const dir of [await projectDir(projectId, false), await legacyProjectDir(projectId)]) {
-    await dir?.removeEntry(key).catch(() => undefined);
+    try {
+      for (let i = 0; dir; i++) await dir.removeEntry(partName(key, i));
+    } catch {
+      // The end of the parts.
+    }
   }
   await done((await store("media", "readwrite")).delete(`${projectId}:${key}`));
+}
+
+/**
+ * Asks the browser to keep this site's storage when the disk runs low: recordings have no other
+ * copy. Asked once a take is kept, when the reason is plain.
+ */
+export async function keepStorage(): Promise<void> {
+  if (!(await navigator.storage?.persisted?.())) await navigator.storage?.persist?.();
 }
 
 /** Bytes used and available for this site, when the browser says. */

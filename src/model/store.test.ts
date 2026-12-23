@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { getMedia, mediaWriter, migrateMedia, sweepOrphanMedia } from "./store";
+import { getMedia, mediaKeys, mediaWriter, migrateMedia, sweepOrphanMedia } from "./store";
 
 // A small in-memory Origin Private File System: directories, files, move().
 type Node = FakeDir | FakeFile;
@@ -166,5 +166,30 @@ describe("media on an origin shared by several sites", () => {
     file.failWrites = true;
     void writer.write(new Blob(["chunk"])).catch(() => undefined);
     await expect(writer.close("video/webm")).rejects.toThrow();
+  });
+
+  it("keeps what was written of a recording when the disk fills up", async () => {
+    const writer = await mediaWriter("p1", "c1-screen");
+    for (let i = 0; i < 12; i++) await writer.write(new Blob([`${i};`]));
+    // Closed parts are on the disk already, should the tab close now.
+    expect(writer.saved).toBe("0;1;2;3;4;5;6;7;8;9;".length);
+    expect(await (await getMedia("p1", "c1-screen"))?.text()).toStartWith("0;1;2;3;4;5;6;7;8;9;");
+    const last = at("takeone", "projects", "p1", "c1-screen.2") as FakeFile;
+    last.failWrites = true;
+    await expect(writer.write(new Blob(["12;"]))).rejects.toThrow();
+    await expect(writer.close("video/webm")).rejects.toThrow();
+    expect(at("takeone", "projects", "p1", "c1-screen.2")).toBeUndefined();
+    const kept = await getMedia("p1", "c1-screen", "video/webm");
+    expect(await kept?.text()).toBe("0;1;2;3;4;5;6;7;8;9;");
+    expect(kept?.type).toBe("video/webm");
+  });
+
+  it("writes a recording in parts, read back as one file", async () => {
+    const writer = await mediaWriter("p1", "c1-mic");
+    for (let i = 0; i < 7; i++) void writer.write(new Blob([`${i};`]));
+    await writer.close("audio/webm");
+    expect(await (await getMedia("p1", "c1-mic", "audio/webm"))?.text()).toBe("0;1;2;3;4;5;6;");
+    await put(["takeone", "projects", "p2", "c9-take"], "{}");
+    expect(await mediaKeys("-take")).toEqual([{ projectId: "p2", key: "c9-take" }]);
   });
 });

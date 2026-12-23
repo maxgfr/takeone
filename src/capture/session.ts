@@ -9,10 +9,11 @@
  * tab, so ticks come from a worker (background timers are throttled) and
  * frames from ImageCapture where available.
  */
-import { type Clip, newId } from "../model/project";
+import { type Clip, newId, type Voice } from "../model/project";
 import { deleteMedia, mediaWriter, putMedia } from "../model/store";
 import { ActivityLog, SAMPLE_WIDTH, toGray } from "./activity";
 import { openCamera, openMic, openScreen, TrackRecorder } from "./media";
+import { forgetNote, holdTake, noteTake, takeFiles } from "./recover";
 
 declare const __CLOCK_WORKER_URL__: string;
 
@@ -82,6 +83,10 @@ export class RecordingSession {
   private readonly small = document.createElement("canvas");
   private readonly capture: ImageCaptureLike | null = null;
   private poster: Promise<string | null> | null = null;
+  private release = () => {};
+  /** The video's name, and whose voice is heard, as chosen when the take started. */
+  title = "";
+  voice: Voice = "take";
 
   private constructor(
     readonly projectId: string,
@@ -126,6 +131,7 @@ export class RecordingSession {
   }
 
   private async open(sources: OpenSources): Promise<void> {
+    this.release = holdTake(this.clipId);
     const add = async (kind: "screen" | "camera" | "mic", stream: MediaStream | null) => {
       if (!stream) return;
       const key = `${this.clipId}-${kind}`;
@@ -137,6 +143,8 @@ export class RecordingSession {
               video: kind === "screen" ? 6_000_000 : 2_500_000,
               audio: 128_000,
             });
+      // The disk is full: the take ends here, with what was written of it.
+      rec.onFailed = () => !this.stopped && this.onEnded();
       this.tracks.push({ kind, rec, key });
     };
     await add("screen", sources.screen);
@@ -144,10 +152,17 @@ export class RecordingSession {
     await add("mic", sources.mic);
   }
 
-  /** Starts every recorder at once. */
-  async start(): Promise<void> {
+  /** Starts every recorder at once, and notes what the take is, should the tab close on it. */
+  async start(title: string, voice: Voice): Promise<void> {
+    this.title = title;
+    this.voice = voice;
     this.t0 = performance.now();
     await Promise.all(this.tracks.map((t) => t.rec.start()));
+    void noteTake(
+      this.projectId,
+      title,
+      this.clip(0, () => true),
+    ).catch(() => undefined);
     if (this.sources.screen) this.startSampling();
   }
 
@@ -248,16 +263,31 @@ export class RecordingSession {
     this.video.srcObject = null;
   }
 
-  /** Stops everything and returns the take as a clip of the project. */
+  /** What kept the end of the take from being written (a full disk), or null. */
+  get failed(): unknown {
+    return this.tracks.find((t) => t.rec.failed)?.rec.failed ?? null;
+  }
+
+  /**
+   * Stops everything and returns the take as a clip of the project. Rejects only when nothing of
+   * the picture is on disk; when just the end is missing, `failed` says why.
+   */
   async stop(): Promise<Clip> {
     if (this.stopped) throw new Error("This take is already stopped.");
     const duration = this.elapsed();
     this.stopped = true;
     this.stopSampling();
     await Promise.all(this.tracks.map((t) => t.rec.stop()));
+    const clip = this.clip(duration, (rec) => rec.saved > 0);
+    if (!clip.screen && !clip.camera) throw this.failed ?? new Error("Nothing was recorded.");
+    return { ...clip, poster: (await this.poster) ?? null };
+  }
+
+  /** The take as it stands, with the sources that `there` accepts. */
+  private clip(duration: number, there: (rec: TrackRecorder) => boolean): Clip {
     const media = (kind: "screen" | "camera" | "mic") => {
       const t = this.tracks.find((x) => x.kind === kind);
-      if (!t || t.rec.bytes === 0) return null;
+      if (!t || !there(t.rec)) return null;
       const settings = t.rec.stream.getVideoTracks()[0]?.getSettings();
       const offset = Math.max(0, (t.rec.startedAt - this.t0) / 1000);
       return {
@@ -278,12 +308,23 @@ export class RecordingSession {
       camera: media("camera"),
       mic: media("mic"),
       activity: this.activity.events,
-      poster: (await this.poster) ?? null,
+      poster: null,
       transcript: null,
       takeTranscript: null,
-      voice: "take",
+      voice: this.voice,
       voiceover: null,
     };
+  }
+
+  /** The take is in its project: nothing left to recover. */
+  async kept(): Promise<void> {
+    await forgetNote(this.projectId, this.clipId).catch(() => undefined);
+    this.release();
+  }
+
+  /** The take could not be put in its project: its files stay for the next visit to recover. */
+  leave(): void {
+    this.release();
   }
 
   /** Throws the take away: recorders stopped, files deleted. */
@@ -295,14 +336,14 @@ export class RecordingSession {
   }
 
   /**
-   * Deletes every file of a take that is not kept (too short, or it could not be
-   * saved): the recorded files, their seekable copies and the still. Left
-   * behind, they would fill a disk shared with every site of the origin.
+   * Deletes every file of a take that is not kept (too short, thrown away, or
+   * nothing of it was written). Left behind, they would fill a disk shared with
+   * every site of the origin.
    */
   async discard(): Promise<void> {
-    const keys = this.tracks.flatMap((t) => [t.key, `${t.key}-r`]);
-    keys.push(`${this.clipId}-poster`);
     await this.poster?.catch(() => undefined);
+    const keys = takeFiles(this.clip(0, () => true));
     await Promise.all(keys.map((k) => deleteMedia(this.projectId, k).catch(() => undefined)));
+    this.release();
   }
 }

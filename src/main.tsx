@@ -3,9 +3,11 @@ import { useEffect, useState } from "preact/hooks";
 import { Editor } from "./app/editor/Editor";
 import { Home } from "./app/Home";
 import { isolate } from "./app/isolation";
+import { libraryChanged } from "./app/Library";
 import { Record } from "./app/Record";
 import { route } from "./app/router";
-import { Icon, Toasts } from "./app/ui";
+import { Icon, Toasts, toast } from "./app/ui";
+import { recoverTakes } from "./capture/recover";
 import { migrateMedia, sweepOrphanMedia } from "./model/store";
 
 function Brand() {
@@ -102,6 +104,12 @@ async function boot() {
   ]);
   const root = document.getElementById("app");
   if (root) render(<App />, root);
+  // Takes left by a tab that closed on them come back before what no project uses is swept.
+  const titles = await recoverTakes().catch(() => []);
+  if (titles.length) {
+    libraryChanged.value++;
+    toast(`A take that was cut short was recovered: ${titles.join(", ")}.`, "success", 12_000);
+  }
   void sweepOrphanMedia().catch(() => undefined);
 }
 void boot();

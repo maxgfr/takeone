@@ -12,7 +12,7 @@ import type { Segment } from "../../edit/timeline";
 import { layPieces, voiceoverPieces } from "../../edit/voiceover";
 import { withVoice } from "../../model/project";
 import { chosenMic, clock } from "../Record";
-import { Button, errorText, toast } from "../ui";
+import { Button, errorText, STORAGE_FULL, toast } from "../ui";
 import { project, segments, updateClip } from "./state";
 import { transcribeTake } from "./transcription";
 
@@ -98,6 +98,11 @@ async function begin(engine: PreviewEngine): Promise<void> {
     const lag = Math.max(0, (performance.now() - startedAt) / 1000);
     dubbing.value = "recording";
     elapsed.value = 0;
+    // The disk is full: stop there, and keep what was said.
+    rec.onFailed(() => {
+      toast(`${STORAGE_FULL} The voice-over stopped there.`, "error", 8000);
+      engine.pause();
+    });
     const unsubscribe = engine.playing.subscribe((playing) => {
       if (!playing) void finish();
     });

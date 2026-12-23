@@ -5,7 +5,7 @@
  * playing while it was said (see edit/voiceover).
  */
 import { type Media, newId } from "../model/project";
-import { mediaWriter } from "../model/store";
+import { deleteMedia, mediaWriter } from "../model/store";
 import { finalizeMedia } from "./finalize";
 import { openMic, TrackRecorder } from "./media";
 
@@ -43,10 +43,19 @@ export class VoiceoverRecording {
     return this.rec.startedAt;
   }
 
-  /** Stops, and gives the file, seekable. */
+  /** Calls `fn` as soon as the file can no longer be written (a full disk). */
+  onFailed(fn: () => void): void {
+    this.rec.onFailed = fn;
+  }
+
+  /** Stops, and gives the file, seekable: what was written of it when the disk filled up. */
   async stop(): Promise<Media> {
     const seconds = (performance.now() - this.rec.startedAt) / 1000;
     await this.rec.stop();
+    if (this.rec.saved === 0) {
+      await deleteMedia(this.projectId, this.key).catch(() => undefined);
+      throw this.rec.failed ?? new Error("Nothing was recorded.");
+    }
     return finalizeMedia(this.projectId, {
       key: this.key,
       type: this.rec.type,
@@ -58,7 +67,8 @@ export class VoiceoverRecording {
     });
   }
 
-  abort(): Promise<void> {
-    return this.rec.abort();
+  async abort(): Promise<void> {
+    await this.rec.abort();
+    await deleteMedia(this.projectId, this.key);
   }
 }

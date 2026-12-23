@@ -1,5 +1,5 @@
 /** Your recordings, on the home page: newest first, each with a still and its length. */
-import { useSignal } from "@preact/signals";
+import { signal, useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { type Project, rawDuration } from "../model/project";
 import { deleteProject, getMedia, listProjects } from "../model/store";
@@ -27,13 +27,16 @@ function Poster({ project }: { project: Project }) {
   );
 }
 
+/** Goes up when a recording is added from elsewhere (a take recovered): the list reads again. */
+export const libraryChanged = signal(0);
+
 export function Library() {
   const projects = useSignal<Project[] | null>(null);
   const refresh = () =>
     void listProjects()
       .then((p) => (projects.value = p))
       .catch(() => (projects.value = []));
-  useEffect(refresh, []);
+  useEffect(refresh, [libraryChanged.value]);
 
   const remove = async (p: Project) => {
     if (!confirm(`Delete "${p.title}" and its recordings from this device?`)) return;

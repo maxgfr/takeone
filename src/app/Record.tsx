@@ -4,17 +4,19 @@
  * write a script for the teleprompter, then a
  * countdown and the take itself. The controls and the teleprompter can float
  * over other windows (Document Picture-in-Picture); a shared tab does not
- * show them.
+ * show them. A take stopped by a full disk is kept up to there; one the tab
+ * closed on is recovered at the next visit (see capture/recover).
  */
-import { signal, useSignal } from "@preact/signals";
+import { effect, signal, useSignal } from "@preact/signals";
 import { render } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { finalizeClip } from "../capture/finalize";
 import { levelMeter, listDevices, openCamera, openMic } from "../capture/media";
+import { addTake, measured } from "../capture/recover";
 import { openSources, RecordingSession } from "../capture/session";
 import { suggestZooms } from "../edit/zooms";
 import { type Clip, emptyProject } from "../model/project";
-import { getProject, saveProject } from "../model/store";
+import { keepStorage, storageEstimate } from "../model/store";
 import { navigate } from "./router";
 import { Button, errorText, Field, Icon, toast } from "./ui";
 
@@ -27,6 +29,15 @@ const elapsed = signal(0);
 let session: RecordingSession | null = null;
 let pipWindow: Window | null = null;
 let ticker: ReturnType<typeof setInterval> | undefined;
+
+// Leaving mid-take asks first, whatever page of the app is open meanwhile.
+const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+effect(() => {
+  if (typeof window === "undefined") return;
+  if (status.value === "recording" || status.value === "saving")
+    window.addEventListener("beforeunload", warn);
+  else window.removeEventListener("beforeunload", warn);
+});
 
 const SCRIPT_KEY = "takeone-script";
 const PREFS_KEY = "takeone-sources";
@@ -78,6 +89,14 @@ export function clock(seconds: number): string {
   return `${m}:${String(s % 60).padStart(2, "0")}`;
 }
 
+const canRecordScreen = () => !!navigator.mediaDevices?.getDisplayMedia;
+
+/** The bitrates of a screen, a camera and a microphone together (see capture/session). */
+const BYTES_PER_MINUTE = ((6_000_000 + 2_500_000 + 128_000 + 96_000) / 8) * 60;
+
+const LEFT_FOR_LATER =
+  "The take is safe on this device: make some room, then reload this page to get it back.";
+
 interface DocumentPip {
   requestWindow(opts: { width: number; height: number }): Promise<Window>;
 }
@@ -89,17 +108,6 @@ function togglePause(): void {
   if (session.paused) session.resume();
   else session.pause();
   paused.value = session.paused;
-}
-
-/** Adds the take to its project (a new one unless a project was given) and opens the editor. */
-async function keep(clip: Clip, s: RecordingSession, title: string): Promise<string> {
-  // The take's files were written under the session's project id: a new project takes it.
-  const existing = await getProject(s.projectId);
-  const p = existing ?? { ...emptyProject(title), id: s.projectId };
-  // Zooms where the screen changed, ready to keep or remove.
-  const next = { ...p, clips: [...p.clips, clip], zooms: [...p.zooms, ...suggestZooms(clip)] };
-  await saveProject(next);
-  return next.id;
 }
 
 /** The script, scrolling at a reading pace while recording. */
@@ -261,7 +269,12 @@ export function Record({ projectId }: { projectId: string | null }) {
     mics: [],
   });
   const pipOpen = useSignal(false);
-  const p = prefs.value;
+  /** Minutes of recording the storage left can take. */
+  const room = useSignal(Number.POSITIVE_INFINITY);
+  // A phone cannot record its screen: its camera is what there is.
+  const p: Prefs = canRecordScreen()
+    ? prefs.value
+    : { ...prefs.value, screen: false, camera: prefs.value.camera ?? "" };
 
   const set = (patch: Partial<Prefs>) => {
     prefs.value = { ...prefs.value, ...patch };
@@ -271,15 +284,13 @@ export function Record({ projectId }: { projectId: string | null }) {
   useEffect(() => {
     const refresh = () => void listDevices().then((d) => (devices.value = d));
     refresh();
+    void storageEstimate()
+      .then((e) => {
+        if (e) room.value = Math.max(0, e.quota - e.usage) / BYTES_PER_MINUTE;
+      })
+      .catch(() => undefined);
     navigator.mediaDevices?.addEventListener?.("devicechange", refresh);
-    const warn = (e: BeforeUnloadEvent) => {
-      if (status.value === "recording") e.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => {
-      navigator.mediaDevices?.removeEventListener?.("devicechange", refresh);
-      window.removeEventListener("beforeunload", warn);
-    };
+    return () => navigator.mediaDevices?.removeEventListener?.("devicechange", refresh);
   }, []);
 
   const stop = async () => {
@@ -289,12 +300,13 @@ export function Record({ projectId }: { projectId: string | null }) {
     pipWindow?.close();
     pipWindow = null;
     const s = session;
+    let recorded: Clip | null = null;
     try {
-      const recorded = await s.stop();
+      recorded = await s.stop();
       // The files become seekable (duration and index) before the editor opens them.
-      const finalized = await finalizeClip(s.projectId, recorded);
-      const clip: Clip =
-        p.voiceForText && finalized.mic ? { ...finalized, voice: "none" } : finalized;
+      let clip = await finalizeClip(s.projectId, recorded);
+      // The end is missing from the files: the take is as long as they are.
+      if (s.failed) clip = await measured(s.projectId, clip);
       session = null;
       if (clip.duration < 0.5) {
         await s.discard();
@@ -302,19 +314,36 @@ export function Record({ projectId }: { projectId: string | null }) {
         status.value = "setup";
         return;
       }
-      const id = await keep(clip, s, title.value.trim() || "Untitled video");
+      // Zooms where the screen changed, ready to keep or remove.
+      const { id } = await addTake(s.projectId, s.title, clip, suggestZooms(clip));
+      await s.kept();
+      void keepStorage().catch(() => undefined);
+      if (s.failed)
+        toast(
+          `${errorText(s.failed)} The take was kept up to ${clock(clip.duration)}.`,
+          "error",
+          12_000,
+        );
       status.value = "setup";
       navigate(`#/edit/${id}`);
     } catch (err) {
       session = null;
-      // A take that could not be kept is not left on the disk.
-      await s.discard().catch(() => undefined);
-      toast(errorText(err), "error", 8000);
+      if (recorded) {
+        // Its files are on the disk: the next visit puts them in a project.
+        s.leave();
+        toast(`${errorText(err)} ${LEFT_FOR_LATER}`, "error", 12_000);
+      } else {
+        // Nothing of it was written.
+        await s.discard().catch(() => undefined);
+        toast(errorText(err), "error", 8000);
+      }
       status.value = "setup";
     }
   };
 
   const cancel = async () => {
+    if (status.value === "recording" && !confirm("Discard this take? It cannot be brought back."))
+      return;
     const s = session;
     session = null;
     clearInterval(ticker);
@@ -344,7 +373,10 @@ export function Record({ projectId }: { projectId: string | null }) {
         await new Promise((r) => setTimeout(r, 1000));
         if (!session) return;
       }
-      await session.start();
+      await session.start(
+        title.value.trim() || "Untitled video",
+        p.voiceForText && p.mic !== null ? "none" : "take",
+      );
       status.value = "recording";
       paused.value = false;
       elapsed.value = 0;
@@ -450,10 +482,16 @@ export function Record({ projectId }: { projectId: string | null }) {
               <input
                 type="checkbox"
                 checked={p.screen}
+                disabled={!canRecordScreen()}
                 onChange={(e) => set({ screen: e.currentTarget.checked })}
               />
               <Icon name="video" size={16} /> Screen
             </label>
+            {!canRecordScreen() && (
+              <p class="field-hint">
+                This browser cannot record the screen: use Chrome, Edge or Firefox on a computer.
+              </p>
+            )}
             {p.screen && (
               <label class="check sub-check">
                 <input
@@ -558,6 +596,13 @@ export function Record({ projectId }: { projectId: string | null }) {
               />
             </label>
           </div>
+        )}
+        {room.value < 30 && (
+          <p class="field-hint" role="status">
+            {room.value < 1
+              ? "Storage is almost full: free some space or delete old recordings first."
+              : `There is room for about ${Math.floor(room.value)} min of recording on this device.`}
+          </p>
         )}
         <div class="record-actions">
           <Button

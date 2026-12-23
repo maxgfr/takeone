@@ -245,6 +245,22 @@ export function parseProject(input: unknown): ParseResult {
   return { ok: true, project: { ...res.data, clips } };
 }
 
+/**
+ * The project as edited here, with the takes stored meanwhile by another tab (and their zooms):
+ * takes are only ever added, so one this tab does not know is a new recording, not a removed one.
+ */
+export function withStoredTakes(edited: Project, stored: Project): Project {
+  const known = new Set(edited.clips.map((c) => c.id));
+  const clips = stored.clips.filter((c) => !known.has(c.id));
+  if (clips.length === 0) return edited;
+  const added = new Set(clips.map((c) => c.id));
+  return {
+    ...edited,
+    clips: [...edited.clips, ...clips],
+    zooms: [...edited.zooms, ...stored.zooms.filter((z) => added.has(z.clip))],
+  };
+}
+
 let counter = 0;
 export function newId(prefix = "x"): string {
   counter = (counter + 1) % 1_000_000;

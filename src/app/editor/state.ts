@@ -6,7 +6,7 @@
  */
 import { batch, computed, signal } from "@preact/signals";
 import { outputDuration, type Segment, segmentsOf } from "../../edit/timeline";
-import type { Clip, Project } from "../../model/project";
+import { type Clip, type Project, withStoredTakes } from "../../model/project";
 import { getMedia, getProject, saveProject } from "../../model/store";
 
 export const project = signal<Project | null>(null);
@@ -34,7 +34,8 @@ function editOf(p: Project): Edit {
 function withEdit(p: Project, e: Edit): Project {
   const { order, ...rest } = e;
   const byId = new Map(p.clips.map((c) => [c.id, c]));
-  const clips = order.flatMap((id) => {
+  // A take that arrived since that step (recorded in another tab) stays, at the end.
+  const clips = [...new Set([...order, ...byId.keys()])].flatMap((id) => {
     const c = byId.get(id);
     return c ? [c] : [];
   });
@@ -92,12 +93,24 @@ export async function flushSave(): Promise<void> {
   const p = project.value;
   if (!p) return;
   try {
-    await saveProject(p);
+    const saved = await saveProject(p);
     saveError.value = null;
+    // A take recorded in another tab came with it.
+    const now = project.value;
+    if (now?.id === saved.id) {
+      const next = withStoredTakes(now, saved);
+      if (next !== now) project.value = next;
+    }
   } catch (err) {
     saveError.value = err instanceof Error ? err.message : "Could not save";
   }
 }
+
+// The last edits are not left to the timer when the page goes to the background or closes.
+if (typeof document !== "undefined")
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void flushSave();
+  });
 
 /**
  * Changes the project. Edits with the same `tag` within a second merge into one undo step, so

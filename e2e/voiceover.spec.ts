@@ -104,6 +104,7 @@ test("a voice-over recorded over the edit is heard and becomes the text", async 
 
   // Removing the voice-over leaves the take muted, with its text
   await page.keyboard.press("Escape");
+  page.once("dialog", (d) => d.accept());
   await take.getByRole("button", { name: "Remove the voice-over" }).click();
   await expect(take.getByRole("button", { name: "Voice-over", exact: true })).toHaveCount(0);
   await expect(page.locator(".w").first()).toHaveText("So ");

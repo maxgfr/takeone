@@ -70,6 +70,8 @@ video row to select, `Delete` cuts the selection or the selected words, `⌘Z` /
 - The page's Content-Security-Policy allows no inline script, no eval and no third-party script.
   It connects only to `https:` APIs (your AI provider, the model catalog, Hugging Face for the speech
   models' weights) and `wss:` relays and trackers for live links.
+- A take is written to disk every few seconds: when the storage fills up it is kept up to there, and
+  when the tab closes on it, it comes back at the next visit.
 - Recordings stay in your browser's storage. A live link sends the exported file to the people
   who open it, directly from your tab; relays and trackers only see sealed signaling messages.
 - The live links' signaling goes through [pqbox](https://github.com/maxgfr/pqbox) (WebAssembly)

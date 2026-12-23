@@ -4,6 +4,7 @@ import {
   parseProject,
   rawDuration,
   shownOf,
+  withStoredTakes,
   withTranscript,
   withVoice,
 } from "./project";
@@ -58,5 +59,31 @@ describe("parseProject", () => {
   it("makes empty projects with fresh ids", () => {
     expect(emptyProject().id).not.toBe(emptyProject().id);
     expect(emptyProject("Demo").title).toBe("Demo");
+  });
+
+  it("keeps the takes another tab added, with their zooms, and this tab's edits", () => {
+    const of = (...ids: string[]) => {
+      const res = parseProject({
+        id: "p1",
+        title: ids.join("+"),
+        clips: ids.map((id) => ({ id, duration: 4 })),
+        zooms: ids.map((clip) => ({
+          id: `z-${clip}`,
+          clip,
+          start: 0,
+          end: 1,
+          box: { x: 0, y: 0, w: 0.5, h: 0.5 },
+        })),
+      });
+      if (!res.ok) throw new Error(res.error);
+      return res.project;
+    };
+    const edited = { ...of("a", "b"), title: "Mine", zooms: [] };
+    const merged = withStoredTakes(edited, of("a", "b", "c"));
+    expect(merged.clips.map((c) => c.id)).toEqual(["a", "b", "c"]);
+    expect(merged.title).toBe("Mine");
+    // A zoom removed here stays removed; the new take's come with it.
+    expect(merged.zooms.map((z) => z.id)).toEqual(["z-c"]);
+    expect(withStoredTakes(edited, of("a"))).toBe(edited);
   });
 });

@@ -153,6 +153,8 @@ function sourceLabel(clip: Clip): string | null {
 }
 
 async function removeVoiceover(clip: Clip) {
+  if (!confirm("Remove this voice-over? Its recording is deleted and cannot be brought back."))
+    return;
   const keys = (clip.voiceover?.pieces ?? []).map((p) => p.key);
   updateClip(clip.id, (c) =>
     withVoice({ ...c, voiceover: null }, c.voice === "over" ? (c.mic ? "take" : "none") : c.voice),

@@ -8,6 +8,22 @@
 import type { Clip, Media } from "../model/project";
 import { deleteMedia, getMedia, mediaWriter } from "../model/store";
 
+/** How long a recorded file really is, in seconds: read from the file, 0 when it cannot be. */
+export async function fileSeconds(projectId: string, media: Media): Promise<number> {
+  const blob = await getMedia(projectId, media.key, media.type.split(";")[0]);
+  if (!blob) return 0;
+  const { ALL_FORMATS, BlobSource, Input } = await import("mediabunny");
+  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+  try {
+    const seconds = await input.computeDuration();
+    return Number.isFinite(seconds) ? seconds : 0;
+  } catch {
+    return 0;
+  } finally {
+    input.dispose();
+  }
+}
+
 async function remux(projectId: string, media: Media): Promise<Media> {
   const { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Output, WebMOutputFormat } =
     await import("mediabunny");

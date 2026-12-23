@@ -25,8 +25,10 @@ export class TrackRecorder {
   readonly recorder: MediaRecorder;
   /** performance.now() when the recorder really started. */
   startedAt = 0;
-  bytes = 0;
-  private failed: unknown = null;
+  /** What kept part of the recording from being written (a full disk), if anything did. */
+  failed: unknown = null;
+  /** Told once, as soon as writing fails: what comes after would be lost. */
+  onFailed: (() => void) | null = null;
 
   constructor(
     readonly stream: MediaStream,
@@ -42,9 +44,17 @@ export class TrackRecorder {
     });
     this.recorder.addEventListener("dataavailable", (e) => {
       if (e.data.size === 0) return;
-      this.bytes += e.data.size;
-      this.writer.write(e.data).catch((err) => (this.failed ??= err));
+      this.writer.write(e.data).catch((err) => {
+        if (this.failed) return;
+        this.failed = err;
+        this.onFailed?.();
+      });
     });
+  }
+
+  /** Bytes safely on disk. */
+  get saved(): number {
+    return this.writer.saved;
   }
 
   get type(): string {
@@ -75,7 +85,7 @@ export class TrackRecorder {
     if (this.recorder.state === "paused") this.recorder.resume();
   }
 
-  /** Stops, flushes the last chunk, and closes the file. */
+  /** Stops, flushes the last chunk, and closes the file; `failed` says if some was not written. */
   async stop(): Promise<void> {
     const rec = this.recorder;
     if (rec.state !== "inactive") {
@@ -85,9 +95,7 @@ export class TrackRecorder {
       });
     }
     for (const t of this.stream.getTracks()) t.stop();
-    await this.writer.close(this.type);
-    if (this.failed)
-      throw this.failed instanceof Error ? this.failed : new Error(String(this.failed));
+    await this.writer.close(this.type).catch((err) => (this.failed ??= err));
   }
 
   async abort(): Promise<void> {
