@@ -39,7 +39,9 @@ function withEdit(p: Project, e: Edit): Project {
     const c = byId.get(id);
     return c ? [c] : [];
   });
-  return { ...rest, clips };
+  // So do its zooms, which that step does not know.
+  const zooms = [...e.zooms, ...p.zooms.filter((z) => !order.includes(z.clip))];
+  return { ...rest, clips, zooms };
 }
 
 const undoStack: Edit[] = [];
@@ -48,12 +50,30 @@ export const history = signal({ undo: 0, redo: 0 });
 let lastAt = 0;
 let lastTag = "";
 
+/** The project as it was last read or saved: while it is the one open, there is nothing to save. */
+let clean: Project | null = null;
+/** When it was saved. */
+let cleanAt = 0;
+
+function setClean(p: Project | null, at = 0): void {
+  clean = p;
+  cleanAt = at;
+}
+
+function clearHistory(): void {
+  undoStack.length = 0;
+  redoStack.length = 0;
+  history.value = { undo: 0, redo: 0 };
+}
+
 const urls = new Map<string, string>();
 
 export async function openProject(id: string): Promise<boolean> {
   if (project.value?.id === id) return true;
   closeProject();
   const p = await getProject(id);
+  setClean(p, p?.updatedAt);
+  saveError.value = null;
   project.value = p;
   return p !== null;
 }
@@ -62,9 +82,7 @@ export function closeProject(): void {
   void flushSave();
   project.value = null;
   selection.value = null;
-  undoStack.length = 0;
-  redoStack.length = 0;
-  history.value = { undo: 0, redo: 0 };
+  clearHistory();
   for (const u of urls.values()) URL.revokeObjectURL(u);
   urls.clear();
 }
@@ -91,14 +109,16 @@ function scheduleSave(): void {
 export async function flushSave(): Promise<void> {
   clearTimeout(saveTimer);
   const p = project.value;
-  if (!p) return;
+  // Unchanged here: saving it would undo what another tab saved since.
+  if (!p || p === clean) return;
   try {
-    const saved = await saveProject(p);
+    const saved = await saveProject(p, true);
     saveError.value = null;
     // A take recorded in another tab came with it.
     const now = project.value;
     if (now?.id === saved.id) {
       const next = withStoredTakes(now, saved);
+      if (now === p) setClean(next, saved.updatedAt);
       if (next !== now) project.value = next;
     }
   } catch (err) {
@@ -106,11 +126,29 @@ export async function flushSave(): Promise<void> {
   }
 }
 
-// The last edits are not left to the timer when the page goes to the background or closes.
-if (typeof document !== "undefined")
+/** Takes up what another tab saved since, unless this one has edits of its own to save. */
+export async function refreshProject(): Promise<void> {
+  const p = project.value;
+  if (!p || p !== clean) return;
+  const stored = await getProject(p.id).catch(() => null);
+  if (!stored || stored.updatedAt === cleanAt || project.value !== p) return;
+  setClean(stored, stored.updatedAt);
+  batch(() => {
+    // The steps kept here know nothing of those edits: undoing one would drop them.
+    clearHistory();
+    selection.value = null;
+    project.value = stored;
+  });
+}
+
+if (typeof document !== "undefined") {
+  // The last edits are not left to the timer when the page goes to the background or closes.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void flushSave();
+    else void refreshProject();
   });
+  window.addEventListener("focus", () => void refreshProject());
+}
 
 /**
  * Changes the project. Edits with the same `tag` within a second merge into one undo step, so

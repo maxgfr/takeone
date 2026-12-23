@@ -114,6 +114,26 @@ test("a take added in another tab survives an edit made here", async ({ page, co
   await expect(other.locator(".tr-take")).toHaveCount(2);
 });
 
+test("a tab with no edits of its own takes up the other's, and never undoes them", async ({
+  page,
+  context,
+}) => {
+  await allow(context);
+  await record(page, "First name");
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await other.getByLabel("Title", { exact: true }).fill("Renamed there");
+  await other.waitForTimeout(1500);
+
+  // Coming back to this tab, then leaving the editor.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Renamed there");
+  await page.getByRole("button", { name: "Home" }).click();
+  await expect(page.getByRole("button", { name: /^Renamed there/ })).toBeVisible();
+  await other.reload();
+  await expect(other.getByLabel("Title", { exact: true })).toHaveValue("Renamed there");
+});
+
 test("a project this version cannot read keeps its files", async ({ page, context }) => {
   await allow(context);
   await record(page, "From later");
