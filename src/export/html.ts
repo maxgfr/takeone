@@ -35,8 +35,8 @@ async function playerAssets(): Promise<{ js: string; css: string }> {
 }
 
 export function standaloneHtml(title: string, json: string, js: string, css: string): string {
-  // JSON inside a script element must not close it.
-  const safe = json.replace(/<\//g, "<\\/");
+  // JSON inside a script element must neither close it nor open a comment in it.
+  const safe = json.replace(/</g, "\\u003c");
   return `<!doctype html>
 <html lang="en">
 <head>
