@@ -99,7 +99,9 @@ export function Editor({ id }: { id: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el.closest("input, textarea, select, [contenteditable]")) return;
+      if (el.closest("input, textarea, select, [contenteditable], dialog")) return;
+      // Space on a button reached with the keyboard presses it, as everywhere.
+      if (e.key === " " && el.closest("button, summary, a")?.matches(":focus-visible")) return;
       // While a voice-over records, only Space (which stops it) acts.
       if (dubbing.value !== "idle" && e.key !== " ") return;
       const eng = engine.current;

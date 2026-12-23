@@ -129,6 +129,8 @@ export function Modal({
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
+    // Closed rather than just removed: the focus goes back to what opened it.
+    return () => d?.close();
   }, []);
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: a click on the backdrop closes; Escape goes through the cancel event
@@ -139,6 +141,15 @@ export function Modal({
       onCancel={(e) => {
         e.preventDefault();
         onClose();
+      }}
+      onClose={(e) => {
+        // A second Escape closes a dialog without asking: the page follows, or it opens again
+        // (an export being cancelled).
+        if (!e.currentTarget.isConnected) return;
+        onClose();
+        setTimeout(() => {
+          if (ref.current && !ref.current.open) ref.current.showModal();
+        });
       }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();

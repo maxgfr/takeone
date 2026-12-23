@@ -23,7 +23,7 @@
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --accent: #e8432a;
+    --accent: #d03517;
     --accent-soft: #ffe9e4;
     --bg: #f7f6f9;
     --surface: #ffffff;
@@ -33,6 +33,8 @@
     --muted: #6d6979;
     --line: #e5e3ec;
     --line-strong: #d4d1de;
+    --danger: #c8283a;
+    --success: #17734a;
     --shadow: 0 1px 2px rgba(20, 16, 40, 0.06), 0 10px 28px -14px rgba(20, 16, 40, 0.2);
     color-scheme: light;
   }
@@ -150,7 +152,7 @@ code,
   border-radius: 11px;
 }
 .btn-primary {
-  background: var(--accent);
+  background: #d03517;
   color: var(--accent-ink);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.18) inset,
@@ -175,7 +177,7 @@ code,
   background: var(--surface-2);
 }
 .btn-danger {
-  background: var(--danger);
+  background: #c8283a;
   color: #fff;
 }
 .btn-ai {
@@ -1093,6 +1095,10 @@ select.input {
 .tl-video {
   cursor: text;
 }
+.tl-video,
+.tl-ruler {
+  touch-action: pan-y;
+}
 .tl-seg {
   position: absolute;
   top: 0;
@@ -1769,7 +1775,7 @@ select.input {
   flex-direction: column;
   gap: 4px;
 }
-@media (max-width: 1200px) {
+@media (min-width: 901px) and (max-width: 1200px) {
   .ed-main {
     grid-template-columns: 280px minmax(0, 1fr);
   }
@@ -2193,4 +2199,62 @@ select.input {
   line-height: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* --- Phones --------------------------------------------------------------- */
+
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+.editor {
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+@media (max-width: 900px) {
+  .ed-top {
+    flex-wrap: wrap;
+  }
+  .ed-title {
+    flex: 1 1 160px;
+  }
+  /* The picture first, then its text and its settings, each at its own height. */
+  .ed-center {
+    order: -1;
+  }
+  .stage {
+    flex: none;
+    height: min(62vw, 50vh);
+  }
+  .transcript {
+    max-height: 60vh;
+    border-right: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (pointer: coarse) {
+  /* Under 16px, iOS zooms the page into the field. */
+  .input,
+  .input-sm,
+  .ed-title,
+  .w-edit {
+    font-size: 16px;
+  }
+  .btn-sm,
+  .btn-md,
+  .segmented button,
+  .ai-chip,
+  .tr-links .link-btn {
+    min-height: 40px;
+  }
+  .icon-btn,
+  .swatch {
+    width: 40px;
+    height: 40px;
+  }
+  .region-handle {
+    right: -14px;
+    bottom: -14px;
+    width: 28px;
+    height: 28px;
+  }
 }

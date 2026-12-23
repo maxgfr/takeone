@@ -68,12 +68,13 @@ export function Timeline({ engine }: { engine: PreviewEngine | null }) {
       if (select && Math.abs(t - start) > total / 400)
         range.value = { start: Math.min(start, t), end: Math.max(start, t) };
     };
+    // The release, or a touch the browser took over.
     const up = () => {
       el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
+      el.removeEventListener("lostpointercapture", up);
     };
     el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
+    el.addEventListener("lostpointercapture", up);
   };
 
   const row = <T extends { id: string; clip: string; start: number; end: number }>(
