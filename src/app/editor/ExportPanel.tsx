@@ -75,8 +75,8 @@ function burnCaptions(
   drawCaptionsAt(ctx, W, H, { ...p, style }, clip, t);
 }
 
-/** The last video rendered in this session, to share without rendering again. */
-const lastVideo = signal<{ blob: Blob; key: string } | null>(null);
+/** The last video rendered in this session, and of which project, to share without rendering again. */
+const lastVideo = signal<{ blob: Blob; project: string } | null>(null);
 
 export function download(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
@@ -116,7 +116,6 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
   if (!p) return null;
   const duration = outputDuration(segmentsOf(p));
   const video = kind.value === "mp4" || kind.value === "webm" || kind.value === "html";
-  const settingsKey = JSON.stringify([p.updatedAt, side.value, fps.value, aspect.value]);
 
   const run = async () => {
     const ctrl = new AbortController();
@@ -175,7 +174,7 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
             onProgress,
             signal: ctrl.signal,
           });
-          lastVideo.value = { blob, key: settingsKey };
+          lastVideo.value = { blob, project: current.id };
           if (kind.value === "html") {
             busy.value = { ratio: 1, label: "Writing the page…" };
             download(await exportHtml(current, blob), fileName(current.title, "html"));
@@ -191,7 +190,8 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const share = lastVideo.value;
+  // Never another project's video under this one's name.
+  const share = lastVideo.value?.project === p.id ? lastVideo.value : null;
   if (sharing.value && share)
     return (
       <Modal title="Share a live link" onClose={() => (sharing.value = false)} wide>
