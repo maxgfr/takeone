@@ -84,7 +84,7 @@ function App() {
       <footer class="footer">
         <span>
           takeone runs entirely in your browser. Recordings and keys stay on this device; AI calls
-          go straight to the provider you choose.
+          go straight to the provider you choose. <a href="./about/">About takeone</a>
         </span>
         <a href="https://github.com/maxgfr/takeone" target="_blank" rel="noopener noreferrer">
           MIT · GitHub

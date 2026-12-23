@@ -14,7 +14,8 @@
 
       "!public/vendor",
       "!public/models.json",
-      "!public/move.html"
+      "!public/move.html",
+      "!public/about"
     ]
   },
   "formatter": {

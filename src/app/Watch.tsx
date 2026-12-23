@@ -95,9 +95,10 @@ export function Watch({ room }: { room: string }) {
   }, [room]);
 
   useEffect(() => {
+    const before = document.title;
     if (meta) document.title = `${meta.title || "Shared video"} · takeone`;
     return () => {
-      document.title = "takeone";
+      document.title = before;
     };
   }, [meta]);
 
