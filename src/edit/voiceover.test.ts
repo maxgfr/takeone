@@ -44,6 +44,19 @@ describe("voiceoverPieces", () => {
     ]);
   });
 
+  it("lays nothing past the end of a file cut short, and keeps what was there", () => {
+    const segs = segmentsOf(project());
+    // Nine seconds were said, five are in the file.
+    const placed = voiceoverPieces(segs, 0, 9, 0.5, file, 5);
+    expect(placed).toEqual([{ clip: "a", piece: piece(0, 4.5, 0.5) }]);
+    const laid = layPieces(
+      [piece(0, 9, 0, "old")],
+      placed.map((x) => x.piece),
+    );
+    expect(laid).toEqual([piece(0, 4.5, 0.5), piece(4.5, 9, 4.5, "old")]);
+    expect(voiceoverPieces(segs, 0, 9, 0.5, file, 0)).toEqual([]);
+  });
+
   it("drops slivers", () => {
     const segs = segmentsOf(project());
     expect(voiceoverPieces(segs, 0, 0.01, 0, file)).toEqual([]);

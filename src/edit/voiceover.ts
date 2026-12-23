@@ -11,7 +11,8 @@ type Word = { text: string; start: number; end: number };
 
 /**
  * The pieces of a file recorded while the output played from `t0` to `t1`; `lag` is how long the
- * file had been recording when the output started playing.
+ * file had been recording when the output started playing, and `length` the file's own length when
+ * it holds less than what was said (the disk filled up): nothing is laid past its end.
  */
 export function voiceoverPieces(
   segments: readonly Segment[],
@@ -19,11 +20,13 @@ export function voiceoverPieces(
   t1: number,
   lag: number,
   file: { key: string; type: string },
+  length = Number.POSITIVE_INFINITY,
 ): { clip: string; piece: VoiceoverPiece }[] {
   const out: { clip: string; piece: VoiceoverPiece }[] = [];
+  const end = Math.min(t1, t0 + length - lag);
   for (const s of segments) {
     const from = Math.max(s.at, t0);
-    const to = Math.min(s.at + (s.end - s.start), t1);
+    const to = Math.min(s.at + (s.end - s.start), end);
     if (to - from < 0.05) continue;
     out.push({
       clip: s.clip.id,

@@ -6,7 +6,7 @@
  */
 import { type Media, newId } from "../model/project";
 import { deleteMedia, mediaWriter } from "../model/store";
-import { finalizeMedia } from "./finalize";
+import { fileSeconds, finalizeMedia } from "./finalize";
 import { openMic, TrackRecorder } from "./media";
 
 export class VoiceoverRecording {
@@ -48,15 +48,18 @@ export class VoiceoverRecording {
     this.rec.onFailed = fn;
   }
 
-  /** Stops, and gives the file, seekable: what was written of it when the disk filled up. */
-  async stop(): Promise<Media> {
+  /**
+   * Stops, and gives the file, seekable: what was written of it when the disk filled up, `cut`
+   * short then, with the length it really has.
+   */
+  async stop(): Promise<{ media: Media; cut: boolean }> {
     const seconds = (performance.now() - this.rec.startedAt) / 1000;
     await this.rec.stop();
     if (this.rec.saved === 0) {
       await deleteMedia(this.projectId, this.key).catch(() => undefined);
       throw this.rec.failed ?? new Error("Nothing was recorded.");
     }
-    return finalizeMedia(this.projectId, {
+    const media = await finalizeMedia(this.projectId, {
       key: this.key,
       type: this.rec.type,
       offset: 0,
@@ -65,6 +68,11 @@ export class VoiceoverRecording {
       height: 0,
       audio: true,
     });
+    if (!this.rec.failed) return { media, cut: false };
+    return {
+      media: { ...media, duration: await fileSeconds(this.projectId, media) },
+      cut: true,
+    };
   }
 
   async abort(): Promise<void> {

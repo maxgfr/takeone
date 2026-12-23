@@ -11,6 +11,7 @@ import type { PreviewEngine } from "../../edit/preview";
 import type { Segment } from "../../edit/timeline";
 import { layPieces, voiceoverPieces } from "../../edit/voiceover";
 import { withVoice } from "../../model/project";
+import { deleteMedia } from "../../model/store";
 import { chosenMic, clock } from "../Record";
 import { Button, errorText, STORAGE_FULL, toast } from "../ui";
 import { project, segments, updateClip } from "./state";
@@ -25,6 +26,7 @@ const elapsed = signal(0);
 
 let current: {
   rec: VoiceoverRecording;
+  projectId: string;
   engine: PreviewEngine;
   t0: number;
   lag: number;
@@ -42,12 +44,17 @@ async function finish(): Promise<void> {
   c.engine.pause();
   c.engine.voicesMuted = false;
   try {
-    const media = await c.rec.stop();
-    const placed = voiceoverPieces(c.segments, c.t0, t1, c.lag, {
-      key: media.key,
-      type: media.type,
-    });
+    const { media, cut } = await c.rec.stop();
+    const placed = voiceoverPieces(
+      c.segments,
+      c.t0,
+      t1,
+      c.lag,
+      { key: media.key, type: media.type },
+      cut ? media.duration : undefined,
+    );
     if (placed.length === 0) {
+      await deleteMedia(c.projectId, media.key).catch(() => undefined);
       toast("That voice-over was too short to keep.", "error");
       return;
     }
@@ -68,7 +75,8 @@ async function finish(): Promise<void> {
       );
     }
     c.engine.seek(c.t0);
-    toast(`Voice-over recorded over ${clock(t1 - c.t0)}. Transcribing it…`, "success");
+    const said = placed.reduce((s, { piece }) => s + piece.end - piece.start, 0);
+    toast(`Voice-over recorded over ${clock(said)}. Transcribing it…`, "success");
     for (const id of takes) if (!(await transcribeTake(id, "over"))) break;
   } catch (err) {
     toast(errorText(err), "error", 8000);
@@ -109,6 +117,7 @@ async function begin(engine: PreviewEngine): Promise<void> {
     const tick = engine.time.subscribe((t) => (elapsed.value = t - t0));
     current = {
       rec,
+      projectId: p.id,
       engine,
       t0,
       lag,
