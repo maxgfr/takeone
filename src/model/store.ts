@@ -91,9 +91,12 @@ async function projectIds(): Promise<string[]> {
 export async function deleteProject(id: string): Promise<void> {
   await done((await store("projects", "readwrite")).delete(id));
   await done((await store("media", "readwrite")).delete(IDBKeyRange.bound(`${id}:`, `${id}:￿`)));
-  for (const projects of [await projectsDir(false), await legacyProjectsDir()]) {
-    await projects?.removeEntry(id, { recursive: true }).catch(() => undefined);
-  }
+  await (await projectsDir(false))?.removeEntry(id, { recursive: true }).catch(() => undefined);
+  const legacy = await legacyProjectsDir();
+  const dir = await legacyProjectDir(id);
+  if (!legacy || !dir) return;
+  for (const f of await ownFiles(dir)) await dir.removeEntry(f.name).catch(() => undefined);
+  await removeEmpty(legacy, id);
 }
 
 // --- Media --------------------------------------------------------------------
@@ -147,6 +150,31 @@ async function legacyProjectDir(id: string): Promise<FileSystemDirectoryHandle |
   }
 }
 
+/**
+ * The names of our media, as they have always been: `c…-screen`, `-camera`, `-mic`, `-poster` and
+ * `-take`, `vo…`, each with its seekable copy (`-r`) and its parts (`.1`, `.2`…).
+ */
+const OWN_FILE = /^(c[0-9a-z]+-(screen|camera|mic|poster|take)|vo[0-9a-z]+)(-r)?(\.\d+)?$/;
+
+/** Our files in a folder outside `takeone/`: another site may keep its own under the same name. */
+async function ownFiles(dir: FileSystemDirectoryHandle): Promise<FileSystemFileHandle[]> {
+  const files: FileSystemFileHandle[] = [];
+  for await (const entry of dir.values())
+    if (entry.kind === "file" && OWN_FILE.test(entry.name))
+      files.push(entry as FileSystemFileHandle);
+  return files;
+}
+
+/** Removes a folder once nothing is left in it. */
+async function removeEmpty(parent: FileSystemDirectoryHandle, name: string): Promise<void> {
+  try {
+    for await (const _ of (await parent.getDirectoryHandle(name)).keys()) return;
+    await parent.removeEntry(name);
+  } catch {
+    // Not there, or in use: left as it is.
+  }
+}
+
 type Movable = FileSystemFileHandle & {
   move?: (dir: FileSystemDirectoryHandle) => Promise<void>;
 };
@@ -155,8 +183,8 @@ type Movable = FileSystemFileHandle & {
  * Moves our projects' media from `projects/<id>` to `takeone/projects/<id>`,
  * idempotent. Moves only (no copy: minutes of video, on a disk that may be
  * full); a file that cannot move (no `move()`, open in another tab) stays where
- * it is and is still read from there. Folders of other sites, and `projects/`
- * itself, are left alone.
+ * it is and is still read from there. Folders and files of other sites, and
+ * `projects/` itself, are left alone.
  */
 export async function migrateMedia(ids?: readonly string[]): Promise<void> {
   const legacy = await legacyProjectsDir();
@@ -167,13 +195,9 @@ export async function migrateMedia(ids?: readonly string[]): Promise<void> {
     if (!from) continue;
     const to = await projectDir(id, true);
     if (!to) return;
-    const files: Movable[] = [];
-    for await (const entry of from.values())
-      if (entry.kind === "file") files.push(entry as Movable);
-    for (const file of files) await file.move?.(to).catch(() => undefined);
-    let empty = true;
-    for await (const _ of from.keys()) empty = false;
-    if (empty) await legacy.removeEntry(id).catch(() => undefined);
+    for (const file of (await ownFiles(from)) as Movable[])
+      await file.move?.(to).catch(() => undefined);
+    await removeEmpty(legacy, id);
   }
 }
 

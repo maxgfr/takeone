@@ -3,6 +3,7 @@ import { resetIdb, storedIn } from "../../test/fake-idb";
 import { at, FakeDir, FakeFile, installOpfs, put, removeOpfs } from "../../test/fake-opfs";
 import { emptyProject } from "./project";
 import {
+  deleteProject,
   getMedia,
   mediaKeys,
   mediaWriter,
@@ -35,6 +36,25 @@ describe("media on an origin shared by several sites", () => {
     // Again: nothing left to move, nothing breaks.
     await migrateMedia(["p1"]);
     expect(at("takeone", "projects", "p1", "c1-screen")).toBeInstanceOf(FakeFile);
+  });
+
+  it("touches only its own files in a folder another site uses too", async () => {
+    await put(["projects", "p1", "c1abc-screen-r.2"], "ours");
+    await put(["projects", "p1", "main.ts"], "another site's");
+    await put(["projects", "p1", "voice notes.txt"], "another site's");
+    await migrateMedia(["p1"]);
+    expect(at("takeone", "projects", "p1", "c1abc-screen-r.2")).toBeInstanceOf(FakeFile);
+    expect(at("takeone", "projects", "p1", "main.ts")).toBeUndefined();
+    expect(at("projects", "p1", "main.ts")).toBeInstanceOf(FakeFile);
+
+    // One that could not move goes with its project; the rest stays.
+    await put(["projects", "p1", "vo1abc-r"], "ours", false);
+    await deleteProject("p1");
+    expect(at("takeone", "projects", "p1")).toBeUndefined();
+    expect([...(at("projects", "p1") as FakeDir).children.keys()]).toEqual([
+      "main.ts",
+      "voice notes.txt",
+    ]);
   });
 
   it("still reads a file that could not move from where it was", async () => {
