@@ -13,9 +13,11 @@ describe("token", () => {
     expect(token.length).toBe(TOKEN_LENGTH);
     expect(TOKEN_LENGTH).toBe(87);
     expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
-    const link = watchLink("https://maxgfr.github.io/takeone/#/edit/abc", token);
-    expect(link).toBe(`https://maxgfr.github.io/takeone/#/watch/${token}`);
-    for (const input of [token, link, `#/watch/${token}`, ` ${token} `]) {
+    const link = watchLink("https://takeone.maxgfr.fr/#/edit/abc", token);
+    expect(link).toBe(`https://takeone.maxgfr.fr/#/watch/${token}`);
+    // Links shared from the old address stay good.
+    const old = `https://maxgfr.github.io/takeone/#/watch/${token}`;
+    for (const input of [token, link, old, `#/watch/${token}`, ` ${token} `]) {
       const got = decodeToken(input);
       expect(got?.key).toEqual(key);
       expect(got?.host).toBe(HOST);

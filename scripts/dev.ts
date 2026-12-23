@@ -18,7 +18,7 @@ async function rebuild(): Promise<void> {
 
 await rebuild();
 const server = serveApp({ port, dir: join(ROOT, "dist") });
-console.log(`takeone dev server on http://localhost:${server.port}/takeone/`);
+console.log(`takeone dev server on http://localhost:${server.port}/`);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 for (const target of ["src", "index.html", "public"]) {

@@ -7,9 +7,9 @@
  * file is only on disk once closed, so a full disk or a closed tab costs the
  * last seconds, not the take. Without OPFS, media fall back to IndexedDB blobs.
  *
- * The origin (maxgfr.github.io) is shared by every project page, and so are its
- * OPFS root and its quota: our files live under a `takeone` directory, and a
- * take that cannot be kept is deleted rather than left to fill the disk.
+ * The old address (on maxgfr.github.io) shared its origin, its OPFS root and its
+ * quota with other sites: our files live under a `takeone` directory, and a take
+ * that cannot be kept is deleted rather than left to fill the disk.
  */
 import { type Project, parseProject, withStoredTakes } from "./project";
 

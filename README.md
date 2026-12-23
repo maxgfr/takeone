@@ -4,7 +4,7 @@ Record your screen, camera and voice, edit the video by editing its text, and sh
 server. takeone is a web page: no account, no upload, no subscription, no watermark. Everything,
 from recording to the 4K export, happens in your browser.
 
-**→ [maxgfr.github.io/takeone](https://maxgfr.github.io/takeone/)**
+**→ [takeone.maxgfr.fr](https://takeone.maxgfr.fr/)**
 
 ![The editor: transcript, preview with a camera bubble, timeline and settings](docs/editor.png)
 
@@ -99,15 +99,15 @@ video row to select, `Delete` cuts the selection or the selected words, `⌘Z` /
 
 ## For AI agents
 
-A project is one JSON document described by a [JSON Schema](https://maxgfr.github.io/takeone/schema.json)
-and [llms.txt](https://maxgfr.github.io/takeone/llms.txt): clips (takes) with their files and
+A project is one JSON document described by a [JSON Schema](https://takeone.maxgfr.fr/schema.json)
+and [llms.txt](https://takeone.maxgfr.fr/llms.txt): clips (takes) with their files and
 transcripts, and the edit as ranges on each take's clock.
 
 ## Develop
 
 ```bash
 bun install
-bun run dev        # http://localhost:5173/takeone/, rebuilt on change
+bun run dev        # http://localhost:5173/, rebuilt on change
 bun run test       # unit tests
 bun run test:e2e   # Playwright: fake screen, camera and mic; mocked AI; local relay and tracker
 bun run lint && bun run typecheck

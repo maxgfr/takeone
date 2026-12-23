@@ -1,7 +1,7 @@
 /**
  * Production build: Bun.build on index.html with hashed chunks and relative
- * paths (the site lives under /takeone/), each worker built on its own with its
- * URL injected into the app, and a CSP injected into the page.
+ * paths (they work wherever the site is served), each worker built on its own
+ * with its URL injected into the app, and a CSP injected into the page.
  *
  * The CSP lets the page call any https API (the user's AI provider, Hugging
  * Face for on-device models) and wss: (the relays and trackers that introduce
@@ -99,7 +99,7 @@ export function auditHtml(html: string, page = "index.html"): void {
   for (const m of html.matchAll(/\b(?:src|href)\s*=\s*"([^"]*)"/gi)) {
     const url = m[1] ?? "";
     if (/^(?:[a-z]+:)?\/\//i.test(url)) fail(`external URL in ${page}: ${url}`);
-    if (url.startsWith("/")) fail(`absolute path in ${page} (breaks the /takeone/ base): ${url}`);
+    if (url.startsWith("/")) fail(`absolute path in ${page} (works under no other base): ${url}`);
   }
 }
 

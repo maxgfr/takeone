@@ -1,5 +1,5 @@
 /**
- * End-to-end fixture, served by test/serve.ts at /takeone/__e2e/live-host.js
+ * End-to-end fixture, served by test/serve.ts at /__e2e/live-host.js
  * (same origin, so the page's CSP allows it): records a short webm from a
  * canvas, then opens the LivePanel on it, the way the editor's Share menu
  * will. The file's SHA-256 is left on `window.__e2e` for the test to compare.

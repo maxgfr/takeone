@@ -167,7 +167,7 @@ export function ModelSettings({ onDone }: { onDone: () => void }) {
           onClick={async () => {
             const res = await llm.save();
             if (res.ok) {
-              // The origin's storage is shared by every site of maxgfr.github.io: it may be full.
+              // The browser's storage may be full, or refuse to write.
               if (!res.persisted)
                 toast(
                   "Storage for this site is full: these settings will be lost on reload.",

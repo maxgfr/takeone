@@ -1,12 +1,11 @@
 /**
- * Static server for dist/ (under /takeone/, like GitHub Pages) with a mock
- * Nostr relay (/relay) and WebTorrent tracker (/tracker) on the same origin,
- * so the end-to-end tests and the signaling unit tests never touch the public
- * network. It also builds the end-to-end fixtures (e2e/fixtures/*.tsx) on
- * request at /takeone/__e2e/<name>.js: same origin, so the CSP allows them,
- * and nothing test-only ever ships in dist/. It sends the headers that isolate
- * the page, as the dev server does; under /bare/takeone/ it sends none, like
- * GitHub Pages, where the service worker adds them.
+ * Static server for dist/ with a mock Nostr relay (/relay) and WebTorrent
+ * tracker (/tracker) on the same origin, so the end-to-end tests and the
+ * signaling unit tests never touch the public network. It also builds the
+ * end-to-end fixtures (e2e/fixtures/*.tsx) on request at /__e2e/<name>.js: same
+ * origin, so the CSP allows them, and nothing test-only ever ships in dist/. It
+ * sends the headers that isolate the page, as the dev server does; under /bare/
+ * it sends none, like GitHub Pages, where the service worker adds them.
  *
  * Adapted from veil (github.com/maxgfr/veil, MIT), test/serve.ts.
  */
@@ -62,14 +61,14 @@ export function serveApp(opts: { port: number; dir: string }): AppServer {
       }
       const bare = url.pathname.startsWith("/bare/");
       const headers = bare ? {} : ISOLATION;
-      let path = decodeURIComponent(url.pathname).replace(/^(\/bare)?\/takeone/, "");
+      let path = decodeURIComponent(url.pathname).replace(/^\/bare\//, "/");
       const fx = path.match(/^\/__e2e\/([a-z-]+)\.js$/);
       if (fx?.[1]) {
         const js = await fixture(fx[1]);
         if (js === null) return new Response("fixture build failed", { status: 500 });
         return new Response(js, { headers: { ...headers, "content-type": "text/javascript" } });
       }
-      if (path === "" || path.endsWith("/")) path += "index.html";
+      if (path.endsWith("/")) path += "index.html";
       const file = Bun.file(join(opts.dir, normalize(path).replace(/^(\.\.[/\\])+/, "")));
       if (!(await file.exists())) return new Response("not found", { status: 404 });
       return new Response(file, { headers });

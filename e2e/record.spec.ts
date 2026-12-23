@@ -93,7 +93,7 @@ test("a take's files live under takeone/ in the shared OPFS, and older ones move
   page,
   context,
 }) => {
-  // maxgfr.github.io is one origin for every project page: one OPFS root for all of them.
+  // The old address, on maxgfr.github.io, was one origin for every project page: one OPFS root.
   await context.grantPermissions(["camera", "microphone"]);
   await recordTake(page, "Stored take");
   const id = new URL(page.url()).hash.split("/").pop() ?? "";

@@ -20,7 +20,7 @@ test("the page is isolated, so speech to text can use several threads", async ({
 test("on a host that sends no headers, the service worker isolates the page", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/bare/takeone/");
+  await page.goto("/bare/");
   // It reloads once when the worker takes over.
   await expect
     .poll(() => page.evaluate(() => crossOriginIsolated).catch(() => false), { timeout: 10_000 })
@@ -38,5 +38,11 @@ test("on a host that sends no headers, the service worker isolates the page", as
       }),
   );
   expect(workerIsolated).toBe(true);
+  // move.html is not: it talks to the window it opens at the old address.
+  const opener = await page.evaluate(async () => {
+    const response = await fetch("./move.html");
+    return response.headers.get("cross-origin-opener-policy");
+  });
+  expect(opener).toBeNull();
   expect(errors).toEqual([]);
 });

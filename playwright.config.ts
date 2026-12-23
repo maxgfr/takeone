@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.PORT ?? 4174);
-const URL = `http://localhost:${PORT}/takeone/`;
+const URL = `http://localhost:${PORT}/`;
 
 export default defineConfig({
   testDir: "e2e",
