@@ -215,8 +215,16 @@ export const projectSchema = z.object({
   blurs: z.array(blurSchema).default([]),
   style: styleSchema.prefault({}),
   chapters: z.array(chapterSchema).default([]),
-  /** Captions in other languages: segments on the clips' clocks, by language code. */
-  translations: z.record(z.string(), z.array(pieceSchema.extend({ clip: z.string() }))).default({}),
+  /**
+   * Captions in other languages: segments on the clips' clocks, by language code; `source` is the
+   * text translated (translations made before it was kept have none).
+   */
+  translations: z
+    .record(
+      z.string(),
+      z.array(pieceSchema.extend({ clip: z.string(), source: z.string().optional() })),
+    )
+    .default({}),
   meta: z
     .object({
       summary: z.string().default(""),

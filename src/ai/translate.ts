@@ -16,6 +16,8 @@ export interface TranslatedPiece {
   text: string;
   start: number;
   end: number;
+  /** What was translated: a word of it cut since makes the translation outdated. */
+  source?: string | undefined;
 }
 
 export const translationSchema = z.object({
@@ -75,7 +77,7 @@ export function applyTranslation(
   answer: TranslationAnswer,
 ): TranslatedPiece[] {
   const byN = new Map(answer.captions.map((c) => [c.n, c.text.trim()]));
-  return sources.map((s, i) => ({ ...s, text: byN.get(i + 1) || s.text }));
+  return sources.map((s, i) => ({ ...s, text: byN.get(i + 1) || s.text, source: s.text }));
 }
 
 export async function translateCaptions(

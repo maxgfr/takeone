@@ -8,6 +8,7 @@ import { languageName, RESPONSE_LANGUAGES } from "llm-connect";
 import { llmState, loadLlmSettings, savedSettings } from "../../ai/settings";
 import { translateCaptions } from "../../ai/translate";
 import type { Style } from "../../model/project";
+import { outdatedCount } from "../../render/captions";
 import { ModelSettingsModal } from "../ModelSettings";
 import { Button, errorText, toast } from "../ui";
 import { project, update, updateProject } from "./state";
@@ -69,6 +70,7 @@ export function CaptionsSection() {
   const spoken = p.clips.find((x) => x.transcript?.language)?.transcript?.language;
   const languages = Object.keys(p.translations);
   const shown = c.language && p.translations[c.language] ? c.language : "";
+  const outdated = shown ? outdatedCount(p, shown) : 0;
   const job = translating.value;
   const settings = savedSettings();
 
@@ -142,6 +144,13 @@ export function CaptionsSection() {
           ))}
         </select>
       </label>
+      {outdated > 0 && (
+        <p class="muted small">
+          {outdated === 1 ? "1 sentence was" : `${outdated} sentences were`} cut into since this
+          translation, and {outdated === 1 ? "shows its" : "show their"} original words: translate
+          again to update it.
+        </p>
+      )}
       {shown && (
         <button
           type="button"

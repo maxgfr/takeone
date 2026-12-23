@@ -165,8 +165,20 @@ describe("translation", () => {
     });
     const pieces = await translateCaptions(settings, p, "fr");
     expect(pieces).toEqual([
-      { clip: "a", text: "voici le tableau de bord.", start: 0, end: 11 },
-      { clip: "b", text: "Maintenant les réglages.", start: 10, end: 11 },
+      {
+        clip: "a",
+        text: "voici le tableau de bord.",
+        source: "so this is the dashboard.",
+        start: 0,
+        end: 11,
+      },
+      {
+        clip: "b",
+        text: "Maintenant les réglages.",
+        source: "Now settings.",
+        start: 10,
+        end: 11,
+      },
     ]);
     expect(JSON.parse(asked[0]?.text ?? "[]")).toEqual([
       { n: 1, text: "so this is the dashboard." },

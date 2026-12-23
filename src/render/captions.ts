@@ -7,9 +7,11 @@
  * depends only on the format and the text size, so the preview, a 4K export
  * and the subtitle files break the lines in the same places. Translations have
  * no word timings: their words are spread over the time their sentence is kept,
- * in proportion to their length, which is enough to follow them word by word.
+ * in proportion to their length, which is enough to follow them word by word. A
+ * sentence cut into since it was translated shows its original words: nothing
+ * tells which words of the translation were cut.
  */
-import { isCut } from "../edit/clean";
+import { isCut, isFiller } from "../edit/clean";
 import { cutsOf, keep, type Range, type Segment, segmentsOf } from "../edit/timeline";
 import type { Aspect, Clip, Project, Style } from "../model/project";
 
@@ -144,17 +146,60 @@ function kept(clip: Clip, cuts: Project["cuts"], range: Range): Range[] {
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean);
 
+/** The words of a take said in `range` (its end included for the last one). */
+function inRange(clip: Clip, range: Range, last: boolean): CaptionWord[] {
+  return (clip.transcript?.words ?? []).filter((w) => {
+    const mid = (w.start + w.end) / 2;
+    return mid >= range.start && (last ? mid <= range.end : mid < range.end);
+  });
+}
+
+type Piece = Project["translations"][string][number];
+
+/** A word this sentence was translated with was cut since (a hesitation aside: it says nothing). */
+function outdated(p: Project, clip: Clip, x: Piece, said: readonly CaptionWord[]): boolean {
+  if (x.source === undefined) return false;
+  const times = (list: readonly string[], text: string) => list.filter((y) => y === text).length;
+  const source = words(x.source);
+  const left = said.filter((w) => !isCut(p.cuts, clip.id, w)).flatMap((w) => words(w.text));
+  return said.some(
+    (w) =>
+      isCut(p.cuts, clip.id, w) &&
+      !isFiller(w.text, clip.transcript?.language) &&
+      words(w.text).some((text) => times(source, text) > times(left, text)),
+  );
+}
+
+/** The pieces of a take's translation, with the words said in each and whether it is outdated. */
+function translated(p: Project, clip: Clip, language: string) {
+  const mine = (p.translations[language] ?? []).filter((x) => x.clip === clip.id);
+  return mine.flatMap((x, i) => {
+    const said = inRange(clip, x, i === mine.length - 1);
+    // A sentence cut whole, whatever silence is left around it.
+    if (said.length && said.every((w) => isCut(p.cuts, clip.id, w))) return [];
+    return [{ piece: x, said, stale: outdated(p, clip, x, said) }];
+  });
+}
+
+/** How many sentences of a translation show their original words, cut into since. */
+export function outdatedCount(p: Project, language: string): number {
+  return p.clips.reduce(
+    (n, clip) => n + translated(p, clip, language).filter((x) => x.stale).length,
+    0,
+  );
+}
+
 function sentencesOf(p: Project, clip: Clip, language: string | null): Sentence[] {
-  const pieces = language ? p.translations[language] : undefined;
-  if (pieces) {
-    return pieces
-      .filter((x) => x.clip === clip.id)
-      .flatMap((x) => {
-        const ranges = kept(clip, p.cuts, x);
-        const ws = spread(words(x.text), ranges);
-        return ws.length ? [{ start: x.start, end: x.end, words: ws }] : [];
-      });
-  }
+  const left = (ws: readonly CaptionWord[]) =>
+    ws
+      .filter((w) => !isCut(p.cuts, clip.id, w))
+      .map((w) => ({ text: w.text.trim(), start: w.start, end: w.end }))
+      .filter((w) => w.text);
+  if (language && p.translations[language])
+    return translated(p, clip, language).flatMap(({ piece: x, said, stale }) => {
+      const ws = stale ? left(said) : spread(words(x.text), kept(clip, p.cuts, x));
+      return ws.length ? [{ start: x.start, end: x.end, words: ws }] : [];
+    });
   const t = clip.transcript;
   if (!t) return [];
   const segs = t.segments.length
@@ -164,16 +209,10 @@ function sentencesOf(p: Project, clip: Clip, language: string | null): Sentence[
       : [];
   return segs.flatMap((s, i) => {
     const last = i === segs.length - 1;
-    const inside = t.words.filter((w) => {
-      const mid = (w.start + w.end) / 2;
-      return mid >= s.start && (last ? mid <= s.end : mid < s.end);
-    });
+    const inside = inRange(clip, s, last);
     // Without word timings, the segment's text is spread over its time.
     const ws = inside.length ? inside : spread(words(s.text), [s]);
-    const shown = ws
-      .filter((w) => !isCut(p.cuts, clip.id, w))
-      .map((w) => ({ text: w.text.trim(), start: w.start, end: w.end }))
-      .filter((w) => w.text);
+    const shown = left(ws);
     return shown.length ? [{ start: s.start, end: s.end, words: shown }] : [];
   });
 }

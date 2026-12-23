@@ -7,6 +7,7 @@ import {
   captionCues,
   drawCaptions,
   lineChars,
+  outdatedCount,
   paginate,
   toSrt,
   toVtt,
@@ -130,6 +131,33 @@ describe("captionAt", () => {
     expect((captionAt(p, "a", 1.95, "fr") as Caption).current).toBe(4);
     // An unknown language shows the original
     expect(captionAt(p, "a", 0.95, "de")?.lines.flat()[0]).toBe("So");
+  });
+});
+
+describe("a translation cut into since it was made", () => {
+  const piece = { clip: "a", text: "Voici le tableau de bord.", start: 0, end: 2 };
+  const source = "So this is the dashboard.";
+  const cut = (start: number, end: number) => ({ id: "x", clip: "a", start, end, reason: "text" });
+  const cues = (extra: Record<string, unknown>) =>
+    captionCues(project(extra), "fr").map((c) => c.text);
+
+  it("shows the original words left, never what was cut", () => {
+    const p = { translations: { fr: [{ ...piece, source }] } };
+    expect(cues(p)).toEqual(["Voici le tableau de bord."]);
+    expect(outdatedCount(project(p), "fr")).toBe(0);
+    // "dashboard." goes.
+    const after = { ...p, cuts: [cut(1.25, 2.1)] };
+    expect(cues(after)).toEqual(["So this is the"]);
+    expect(outdatedCount(project(after), "fr")).toBe(1);
+    // All its words go, not the silence after them.
+    const gone = { ...p, cuts: [cut(0, 1.8)] };
+    expect(cues(gone)).toEqual([]);
+    expect(outdatedCount(project(gone), "fr")).toBe(0);
+  });
+
+  it("stays when what is cut was not translated", () => {
+    const translations = { fr: [{ ...piece, source: "this is the dashboard." }] };
+    expect(cues({ translations, cuts: [cut(0, 0.45)] })).toEqual(["Voici le tableau de bord."]);
   });
 });
 
