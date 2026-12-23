@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { resetIdb } from "../../test/fake-idb";
+import { resetIdb, storedIn } from "../../test/fake-idb";
 import { at, FakeDir, FakeFile, installOpfs, put, removeOpfs } from "../../test/fake-opfs";
-import { getMedia, mediaKeys, mediaWriter, migrateMedia, sweepOrphanMedia } from "./store";
+import { emptyProject } from "./project";
+import {
+  getMedia,
+  mediaKeys,
+  mediaWriter,
+  migrateMedia,
+  saveProject,
+  sweepOrphanMedia,
+} from "./store";
 
 let root: FakeDir;
 beforeEach(() => {
@@ -95,5 +103,18 @@ describe("media on an origin shared by several sites", () => {
     expect(await (await getMedia("p1", "c1-mic", "audio/webm"))?.text()).toBe("0;1;2;3;4;5;6;");
     await put(["takeone", "projects", "p2", "c9-take"], "{}");
     expect(await mediaKeys("-take")).toEqual([{ projectId: "p2", key: "c9-take" }]);
+  });
+});
+
+describe("saving a project", () => {
+  it("never replaces what another version saved and this one cannot read", async () => {
+    const p = emptyProject("Mine");
+    const newer = { ...p, version: 99, title: "From later" };
+    storedIn("projects").set(p.id, newer);
+    await expect(saveProject(p)).rejects.toThrow(/Another version/);
+    expect(storedIn("projects").get(p.id)).toEqual(newer);
+    // A project never stored is.
+    const fresh = await saveProject(emptyProject("New"));
+    expect(storedIn("projects").get(fresh.id)).toMatchObject({ title: "New" });
   });
 });
