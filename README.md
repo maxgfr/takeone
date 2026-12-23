@@ -41,8 +41,8 @@ from recording to the 4K export, happens in your browser.
    title, summary and description, posts for LinkedIn and X, and translates the captions.
 6. **Share.** Export MP4 (H.264, up to 4K at 60 fps), WebM, GIF, the sound alone, the transcript,
    SRT/VTT captions, or one HTML file that plays offline with chapters, captions and a searchable
-   transcript. Or send a **live link**: the video streams from your tab, peer to peer, and you see
-   who is watching, how far they got and their reactions.
+   transcript. Or send a **live link**, with no file to export first: the video streams from your tab, peer
+   to peer, and you see who is watching, how far they got and their reactions.
 
 The sound is cleaned up on export: noise removed with RNNoise, the voice levelled to −16 LUFS
 (EBU R128), the screen's own sound mixed in at the volume you set.

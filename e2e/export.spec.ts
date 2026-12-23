@@ -112,3 +112,28 @@ test("an export without sound, for want of an audio encoder, says so", async ({
   await expect(page.locator(".toast-error")).toContainText("without its sound");
   await expect(page.locator(".toast", { hasText: "Exported." })).toHaveCount(0);
 });
+
+test("a live link needs no export first", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await context.grantPermissions(["camera", "microphone"]);
+  await page.addInitScript(() => {
+    const host = location.host;
+    localStorage.setItem(
+      "takeone.p2p.v1",
+      JSON.stringify({
+        relays: [`ws://${host}/relay`],
+        trackers: [`ws://${host}/tracker`],
+        stun: [],
+      }),
+    );
+  });
+  await recordTake(page, "Straight to live");
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export and share" });
+  await dialog.getByLabel("Resolution").selectOption("720");
+  await dialog.getByRole("button", { name: "Share a live link" }).click();
+  await expect(page.getByTestId("live-link")).toHaveValue(/#\/watch\//, { timeout: 90_000 });
+  expect(downloads).toBe(0);
+});

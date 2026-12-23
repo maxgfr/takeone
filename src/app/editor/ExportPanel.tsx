@@ -117,7 +117,10 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
   const duration = outputDuration(segmentsOf(p));
   const video = kind.value === "mp4" || kind.value === "webm" || kind.value === "html";
 
-  const run = async () => {
+  /** `live`: render the video and open its live link, without a file to download. */
+  const run = async (live = false) => {
+    // A live link plays a video: MP4, unless WebM is the one picked.
+    const wanted: Kind = live && kind.value !== "webm" ? "mp4" : kind.value;
     const ctrl = new AbortController();
     abort.current = ctrl;
     busy.value = { ratio: 0, label: "Preparing…" };
@@ -125,12 +128,12 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
     const format = aspect.value === "project" ? undefined : aspect.value;
     // Captions burned into the picture, in the language shown in the editor.
     // The HTML page's player draws its own captions (and switches language): never twice.
-    const overlay = burn.value && kind.value !== "html" ? burnCaptions : undefined;
+    const overlay = burn.value && wanted !== "html" ? burnCaptions : undefined;
     let silent = false;
     try {
       await flushSave();
       const current = project.value ?? p;
-      switch (kind.value) {
+      switch (wanted) {
         case "subs": {
           const cues = captionCues(current, subsLang.value || null);
           const text = subs.value === "srt" ? toSrt(cues) : toVtt(cues);
@@ -165,7 +168,7 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
           break;
         }
         default: {
-          const container = kind.value === "webm" ? "webm" : "mp4";
+          const container = wanted === "webm" ? "webm" : "mp4";
           const blob = await renderVideo(current, {
             container,
             side: side.value,
@@ -179,7 +182,8 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
             signal: ctrl.signal,
           });
           lastVideo.value = { blob, project: current.id };
-          if (kind.value === "html") {
+          if (live) sharing.value = true;
+          else if (wanted === "html") {
             busy.value = { ratio: 1, label: "Writing the page…" };
             download(await exportHtml(current, blob), fileName(current.title, "html"));
           } else download(blob, fileName(current.title, container));
@@ -191,7 +195,7 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
           "error",
           12_000,
         );
-      else toast("Exported.", "success");
+      else if (!live) toast("Exported.", "success");
     } catch (err) {
       toast(errorText(err), "error", 8000);
     } finally {
@@ -339,9 +343,13 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
           </div>
         ) : (
           <div class="modal-actions">
-            {share && (
+            {share ? (
               <Button icon="share" onClick={() => (sharing.value = true)}>
                 Share the last video live
+              </Button>
+            ) : (
+              <Button icon="share" disabled={duration <= 0} onClick={() => void run(true)}>
+                Share a live link
               </Button>
             )}
             <Button
@@ -356,7 +364,8 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
         )}
         <p class="muted small">
           <Icon name="share" size={13} /> A live link streams the video from this tab to whoever
-          opens it, peer to peer, and shows you who watches. It works while this tab stays open.
+          opens it, peer to peer, and shows you who watches. The video is rendered first; the link
+          works while this tab stays open.
         </p>
       </div>
     </Modal>
