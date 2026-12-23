@@ -170,12 +170,58 @@ export function update(fn: (p: Project) => Project, tag = ""): void {
   scheduleSave();
 }
 
+const withClip = (p: Project, id: string, fn: (c: Clip) => Clip): Project => ({
+  ...p,
+  clips: p.clips.map((c) => (c.id === id ? fn(c) : c)),
+});
+
 /** Changes a take's recorded data (its transcript, say): saved, but not an undo step. */
 export function updateClip(id: string, fn: (c: Clip) => Clip): void {
   const p = project.value;
   if (!p) return;
-  project.value = { ...p, clips: p.clips.map((c) => (c.id === id ? fn(c) : c)) };
+  project.value = withClip(p, id, fn);
   scheduleSave();
+}
+
+/**
+ * What took a while to come (an answer of the AI, a transcript) goes to the project it was asked
+ * for: with `here` if that one is open, else where it is stored. Resolves with the project as
+ * changed, null when it is gone.
+ */
+async function reach(
+  id: string,
+  here: () => void,
+  fn: (p: Project) => Project,
+): Promise<Project | null> {
+  const open = () => project.value?.id === id;
+  const stored = open() ? null : await getProject(id);
+  if (open()) {
+    here();
+    return project.value;
+  }
+  if (!stored) return null;
+  const saved = await saveProject(fn(stored), true);
+  // Opened again meanwhile, as it was before.
+  await refreshProject();
+  return saved;
+}
+
+/** `update` for the project `id`, which may not be the one open any more. */
+export function updateProject(id: string, fn: (p: Project) => Project): Promise<Project | null> {
+  return reach(id, () => update(fn), fn);
+}
+
+/** `updateClip` for a take of the project `id`, which may not be the one open any more. */
+export function updateClipOf(
+  id: string,
+  clip: string,
+  fn: (c: Clip) => Clip,
+): Promise<Project | null> {
+  return reach(
+    id,
+    () => updateClip(clip, fn),
+    (p) => withClip(p, clip, fn),
+  );
 }
 
 export function undo(): void {

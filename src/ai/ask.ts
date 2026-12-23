@@ -23,6 +23,8 @@ import {
   newId,
   type Project,
   rawDuration,
+  shownOf,
+  withTranscript,
   type Zoom,
 } from "../model/project";
 import { AiError, call, visionProblem } from "./call";
@@ -126,15 +128,20 @@ export function uncut(cuts: readonly Cut[], clip: string, r: Range): Cut[] {
   });
 }
 
-/** The plan applied: cuts brought back and added, the new zooms, layouts, blurs and chapters. */
-export function applyAsk(
-  p: Project,
-  plan: Pick<AskPlan, "cuts" | "restore" | "zooms" | "layouts" | "blurs" | "chapters">,
-): Project {
+/**
+ * The plan applied: cuts brought back and added, the new zooms, layouts, blurs and chapters, and the
+ * takes' texts corrected.
+ */
+export function applyAsk(p: Project, plan: Omit<AskPlan, "reply" | "notes">): Project {
   let cuts = [...p.cuts];
   for (const r of plan.restore) cuts = uncut(cuts, r.clip, r);
+  const fixed = new Map(plan.fixes.map((f) => [f.clip, f.after]));
   return {
     ...p,
+    clips: p.clips.map((c) => {
+      const text = fixed.get(c.id);
+      return text ? withTranscript(c, shownOf(c), text) : c;
+    }),
     cuts: [...cuts, ...plan.cuts],
     zooms: [...p.zooms, ...plan.zooms],
     layouts: [...p.layouts, ...plan.layouts],
@@ -262,7 +269,15 @@ export function planFromAsk(p: Project, answer: AskAnswer, stills: readonly Stil
   };
 }
 
-const empty = { cuts: [], restore: [], zooms: [], layouts: [], blurs: [], chapters: null };
+const empty = {
+  cuts: [],
+  restore: [],
+  zooms: [],
+  layouts: [],
+  blurs: [],
+  chapters: null,
+  fixes: [],
+};
 
 export interface AskOptions {
   history?: readonly Exchange[];

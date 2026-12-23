@@ -15,7 +15,7 @@ import {
 } from "../../edit/transcribe";
 import { withTranscript } from "../../model/project";
 import { errorText, toast } from "../ui";
-import { project, updateClip } from "./state";
+import { project, updateClipOf } from "./state";
 
 const ENGINE_KEY = "takeone-transcriber";
 function loadEngine(): Engine | null {
@@ -103,7 +103,7 @@ export async function transcribeTake(clipId: string, of: "take" | "over"): Promi
       spoken.value,
       of,
     );
-    updateClip(clipId, (c) => withTranscript(c, of, transcript));
+    await updateClipOf(p.id, clipId, (c) => withTranscript(c, of, transcript));
     const what = of === "over" ? `The voice-over of take ${n}` : `Take ${n}`;
     toast(`${what} transcribed: ${transcript.words.length} words.`, "success");
     return true;

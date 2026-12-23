@@ -14,7 +14,7 @@ import { withVoice } from "../../model/project";
 import { deleteMedia } from "../../model/store";
 import { chosenMic, clock } from "../Record";
 import { Button, errorText, STORAGE_FULL, toast } from "../ui";
-import { project, segments, updateClip } from "./state";
+import { project, segments, updateClipOf } from "./state";
 import { transcribeTake } from "./transcription";
 
 type Status = "idle" | "opening" | "countdown" | "recording" | "saving";
@@ -61,7 +61,8 @@ async function finish(): Promise<void> {
     const takes = [...new Set(placed.map((x) => x.clip))];
     for (const id of takes) {
       const fresh = placed.filter((x) => x.clip === id).map((x) => x.piece);
-      updateClip(id, (clip) =>
+      // The editor may have been left meanwhile: the voice-over still goes to its take.
+      await updateClipOf(c.projectId, id, (clip) =>
         withVoice(
           {
             ...clip,

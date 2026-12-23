@@ -285,3 +285,53 @@ test("the AI edits the video: zooms, blurs, cuts and chapters in one step", asyn
   await expect(changes.getByRole("listitem").filter({ hasText: "Blur" })).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test("what the AI writes goes to the video it was asked for, even once another is open", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await context.grantPermissions(["camera", "microphone"]);
+  await transcribedTake(page, "Asked for");
+  const asked = page.url();
+
+  // A second video.
+  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("link", { name: "Record", exact: true }).click();
+  await page.getByLabel("Name").fill("Opened since");
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: /Stop/ }).first().click();
+  const title = page.getByLabel("Title", { exact: true }).first();
+  await expect(title).toHaveValue("Opened since", { timeout: 20_000 });
+  const other = page.url();
+
+  // The answers wait until that one is open again.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("https://api.openai.com/v1/responses", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(asked);
+  await expect(title).toHaveValue("Asked for");
+  await page.getByRole("button", { name: "AI", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "AI" });
+  await panel.getByRole("button", { name: "Texts", exact: true }).click();
+  await panel.getByRole("button", { name: "Write title, summary and posts" }).click();
+  await expect(panel.getByText("Writing…")).toBeVisible();
+  await page.goto(other);
+  await expect(title).toHaveValue("Opened since");
+  answer();
+  await expect(page.locator(".toast", { hasText: "The dashboard" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(title).toHaveValue("Opened since");
+  await expect(panel.getByLabel("Summary")).toHaveValue("");
+  await page.goto(asked);
+  await expect(title).toHaveValue("The dashboard");
+  await expect(panel.getByLabel("Summary")).toHaveValue("A tour.");
+});

@@ -12,6 +12,8 @@ import {
   saveError,
   undo,
   update,
+  updateClipOf,
+  updateProject,
 } from "./state";
 
 const box = { x: 0, y: 0, w: 0.5, h: 0.5 };
@@ -81,5 +83,25 @@ describe("one project open in two tabs", () => {
     undo();
     expect(project.value).toMatchObject({ title: "One", zooms: [zoom] });
     expect(project.value?.clips.map((c) => c.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("an answer that comes once another project is open", () => {
+  it("goes to the project it was asked for", async () => {
+    await saveProject(make({ id: "p2", title: "Two", clips: [{ id: "b", duration: 3 }] }));
+    await openProject("p2");
+    const changed = await updateProject("p1", (p) => ({ ...p, title: "Written", cuts: [cut] }));
+    expect(changed?.title).toBe("Written");
+    await updateClipOf("p1", "a", (c) => ({ ...c, voice: "none" }));
+    expect(project.value?.title).toBe("Two");
+    expect(history.value.undo).toBe(0);
+    expect(await getProject("p1")).toMatchObject({ title: "Written", cuts: [cut] });
+    expect((await getProject("p1"))?.clips[0]?.voice).toBe("none");
+    // The one open takes it as an edit, and one deleted since stays deleted.
+    await updateProject("p2", (p) => ({ ...p, title: "Written too" }));
+    expect(project.value?.title).toBe("Written too");
+    expect(history.value.undo).toBe(1);
+    expect(await updateProject("p3", (p) => p)).toBeNull();
+    expect(await getProject("p3")).toBeNull();
   });
 });

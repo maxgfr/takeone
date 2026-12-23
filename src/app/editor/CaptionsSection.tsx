@@ -10,7 +10,7 @@ import { translateCaptions } from "../../ai/translate";
 import type { Style } from "../../model/project";
 import { ModelSettingsModal } from "../ModelSettings";
 import { Button, errorText, toast } from "../ui";
-import { project, update } from "./state";
+import { project, update, updateProject } from "./state";
 
 type Captions = Style["captions"];
 
@@ -46,7 +46,7 @@ async function translate(language: string) {
       },
       ctrl.signal,
     );
-    update((x) => ({
+    await updateProject(p.id, (x) => ({
       ...x,
       translations: { ...x.translations, [language]: pieces },
       style: { ...x.style, captions: { ...x.style.captions, language, enabled: true } },

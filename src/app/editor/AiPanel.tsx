@@ -20,6 +20,7 @@ import { chapterList, chapterMarks, chapterTime } from "../../edit/chapters";
 import { isCut } from "../../edit/clean";
 import { clipAt, removeItem } from "../../edit/ops";
 import type { PreviewEngine } from "../../edit/preview";
+import { outputDuration, segmentsOf } from "../../edit/timeline";
 import {
   type ClipTranscript,
   newId,
@@ -30,7 +31,7 @@ import {
 import { ModelSettingsModal } from "../ModelSettings";
 import { clock } from "../Record";
 import { Button, copyText, errorText, Field, Icon, IconButton, toast } from "../ui";
-import { duration, project, segments, update, updateClip } from "./state";
+import { duration, project, segments, update, updateClip, updateProject } from "./state";
 
 /** The panel is open. */
 export const aiOpen = signal(false);
@@ -47,10 +48,11 @@ const language = signal("");
 const running = signal<Partial<Record<Tool, AbortController>>>({});
 const failed = signal<Partial<Record<Tool, string>>>({});
 
+/** Runs a tool on the open project; `done` puts what came back in that same project. */
 async function run<T>(
   tool: Tool,
   task: (settings: LlmSettings, p: Project, signal: AbortSignal) => Promise<T>,
-  done: (result: T) => void,
+  done: (result: T, p: Project) => Promise<Project | null>,
 ): Promise<void> {
   await loadLlmSettings();
   const settings = savedSettings();
@@ -61,14 +63,20 @@ async function run<T>(
   const { [tool]: _, ...errors } = failed.value;
   failed.value = errors;
   try {
-    done(await task(settings, p, ctrl.signal));
+    const changed = await done(await task(settings, p, ctrl.signal), p);
+    if (changed && !isOpen(p)) toast(`The AI is done with “${changed.title}”.`, "success");
   } catch (err) {
-    if (!ctrl.signal.aborted) failed.value = { ...failed.value, [tool]: errorText(err) };
+    if (ctrl.signal.aborted) return;
+    if (!isOpen(p)) toast(`The AI could not finish “${p.title}”: ${errorText(err)}`, "error", 8000);
+    else failed.value = { ...failed.value, [tool]: errorText(err) };
   } finally {
     const { [tool]: _done, ...rest } = running.value;
     running.value = rest;
   }
 }
+
+/** Another video may have been opened since. */
+const isOpen = (p: Project) => project.value?.id === p.id;
 
 function cancel(tool: Tool) {
   running.value[tool]?.abort();
@@ -198,6 +206,8 @@ function stillThere(p: Project, n: EditNote, turn: Turn): boolean {
 }
 
 function addTurn(p: Project, turn: Omit<Turn, "id">) {
+  // The conversation shown is another video's by now.
+  if (!isOpen(p)) return;
   const mine = turns.value?.project === p.id ? turns.value.items : [];
   turns.value = { project: p.id, items: [...mine, { ...turn, id: newId("t") }] };
 }
@@ -225,9 +235,9 @@ function ask(p: Project, request: string, opts: { see: boolean; full?: boolean }
           signal,
           onProgress: progress,
         }),
-      (plan) => {
+      async (plan, p) => {
         step.value = "";
-        update((x) => applyPlan(x, plan, true));
+        const next = await updateProject(p.id, (x) => applyPlan(x, plan, true));
         addTurn(p, {
           request: text,
           reply: plan.notes.length
@@ -236,8 +246,9 @@ function ask(p: Project, request: string, opts: { see: boolean; full?: boolean }
           notes: plan.notes,
           fixes: {},
           from,
-          to: duration.peek(),
+          to: next ? outputDuration(segmentsOf(next)) : from,
         });
+        return next;
       },
     );
     return;
@@ -245,23 +256,21 @@ function ask(p: Project, request: string, opts: { see: boolean; full?: boolean }
   void run(
     "edit",
     (s, x, signal) => askEdit(s, x, text, { history, see: opts.see, signal, onProgress: progress }),
-    (plan) => {
+    async (plan, p) => {
       step.value = "";
-      update((x) => applyAsk(x, plan));
+      const next = await updateProject(p.id, (x) => applyAsk(x, plan));
       const fixes: Turn["fixes"] = {};
-      for (const f of plan.fixes) {
-        updateClip(f.clip, (c) => withTranscript(c, shownOf(c), f.after));
-        fixes[`fix-${f.clip}`] = f;
-      }
+      for (const f of plan.fixes) fixes[`fix-${f.clip}`] = f;
       addTurn(p, {
         request: text,
         reply: plan.reply || (plan.notes.length ? "Done." : "Nothing to change."),
         notes: plan.notes,
         fixes,
         from,
-        to: duration.peek(),
+        to: next ? outputDuration(segmentsOf(next)) : from,
       });
-      draft.value = "";
+      if (isOpen(p)) draft.value = "";
+      return next;
     },
   );
 }
@@ -549,8 +558,8 @@ function Texts({ p, ready }: { p: Project; ready: boolean }) {
               };
               return [t, await writePosts(s, told, language.value || null, signal)] as const;
             },
-            ([t, posts]) =>
-              update((x) => ({
+            ([t, posts], x0) =>
+              updateProject(x0.id, (x) => ({
                 ...x,
                 title: t.title || x.title,
                 meta: { ...x.meta, summary: t.summary, description: t.description, posts },
