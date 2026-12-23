@@ -8,7 +8,7 @@ import { Record } from "./app/Record";
 import { route } from "./app/router";
 import { Icon, Toasts, toast } from "./app/ui";
 import { recoverTakes } from "./capture/recover";
-import { migrateMedia, sweepOrphanMedia } from "./model/store";
+import { migrateMedia, sweepOrphanMedia, sweepVoiceovers } from "./model/store";
 
 function Brand() {
   return (
@@ -110,7 +110,8 @@ async function boot() {
     libraryChanged.value++;
     toast(`A take that was cut short was recovered: ${titles.join(", ")}.`, "success", 12_000);
   }
-  void sweepOrphanMedia().catch(() => undefined);
+  await sweepOrphanMedia().catch(() => undefined);
+  await sweepVoiceovers().catch(() => undefined);
 }
 void boot();
 isolate();

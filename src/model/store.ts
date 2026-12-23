@@ -230,6 +230,24 @@ export async function sweepOrphanMedia(ids?: readonly string[], now = Date.now()
       await projects.removeEntry(id, { recursive: true }).catch(() => undefined);
   }
 }
+
+/**
+ * Removes the voice-over files no take plays any more (recorded over since, or left by a tab that
+ * closed), from the same age on.
+ */
+export async function sweepVoiceovers(now = Date.now()): Promise<void> {
+  for (const p of await listProjects()) {
+    const dir = await projectDir(p.id, false);
+    if (!dir) continue;
+    const used = new Set(p.clips.flatMap((c) => (c.voiceover?.pieces ?? []).map((x) => x.key)));
+    for (const f of await ownFiles(dir)) {
+      if (!f.name.startsWith("vo") || used.has(f.name.replace(/\.\d+$/, ""))) continue;
+      if (now - (await f.getFile()).lastModified > ORPHAN_AGE_MS)
+        await dir.removeEntry(f.name).catch(() => undefined);
+    }
+  }
+}
+
 /** What the key of a take's note ends with (see capture/recover). */
 export const TAKE_NOTE = "-take";
 const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { resetIdb, storedIn } from "../../test/fake-idb";
 import { at, FakeDir, FakeFile, installOpfs, put, removeOpfs } from "../../test/fake-opfs";
-import { emptyProject } from "./project";
+import { emptyProject, parseProject } from "./project";
 import {
   deleteProject,
   getMedia,
@@ -11,6 +11,7 @@ import {
   putMedia,
   saveProject,
   sweepOrphanMedia,
+  sweepVoiceovers,
 } from "./store";
 
 let root: FakeDir;
@@ -82,6 +83,21 @@ describe("media on an origin shared by several sites", () => {
     (await put(["takeone", "projects", "p1", "c1-take"], "{}")).lastModified = old;
     await sweepOrphanMedia([]);
     expect(at("takeone", "projects", "p1", "c1-screen")).toBeInstanceOf(FakeFile);
+  });
+
+  it("removes the voice-overs no take plays, once they are a day old", async () => {
+    const old = Date.now() - 2 * 24 * 60 * 60 * 1000;
+    const piece = { key: "vo2-r", type: "audio/webm", start: 0, end: 2, at: 0 };
+    const clips = [{ id: "c1", duration: 5, voiceover: { pieces: [piece] } }];
+    const res = parseProject({ id: "p1", clips });
+    if (!res.ok) throw new Error(res.error);
+    await saveProject(res.project);
+    for (const f of ["vo1-r", "vo1-r.1", "vo2-r", "vo2-r.1", "c1-mic"])
+      (await put(["takeone", "projects", "p1", f], "x")).lastModified = old;
+    await put(["takeone", "projects", "p1", "vo3"], "being recorded");
+    await sweepVoiceovers();
+    const left = [...(at("takeone", "projects", "p1") as FakeDir).children.keys()];
+    expect(left).toEqual(["vo2-r", "vo2-r.1", "c1-mic", "vo3"]);
   });
 
   it("leaves no empty file behind when the storage refuses to open one", async () => {
