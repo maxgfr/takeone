@@ -286,7 +286,7 @@ test("the AI edits the video: zooms, blurs, cuts and chapters in one step", asyn
   expect(errors).toEqual([]);
 });
 
-test("what the AI writes goes to the video it was asked for, even once another is open", async ({
+test("what the AI answers is one undo step, and goes to the video it was asked for, even once another is open", async ({
   page,
   context,
 }) => {
@@ -294,6 +294,18 @@ test("what the AI writes goes to the video it was asked for, even once another i
   await context.grantPermissions(["camera", "microphone"]);
   await transcribedTake(page, "Asked for");
   const asked = page.url();
+
+  // One undo takes back all of an answer, the words it corrected too.
+  const panel = page.getByRole("complementary", { name: "AI" });
+  await page.getByRole("button", { name: "AI", exact: true }).click();
+  await panel.getByLabel("Show it the screen").uncheck();
+  await panel.getByLabel("Ask the AI").fill("Fix it");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".w", { hasText: "homepage." })).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.locator(".w.is-cut")).toHaveCount(4);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".w", { hasText: "dashboard." })).toHaveCount(1);
+  await expect(page.locator(".w.is-cut")).toHaveCount(0);
 
   // A second video.
   await page.getByRole("button", { name: "Home" }).click();
@@ -318,8 +330,6 @@ test("what the AI writes goes to the video it was asked for, even once another i
   });
   await page.goto(asked);
   await expect(title).toHaveValue("Asked for");
-  await page.getByRole("button", { name: "AI", exact: true }).click();
-  const panel = page.getByRole("complementary", { name: "AI" });
   await panel.getByRole("button", { name: "Texts", exact: true }).click();
   await panel.getByRole("button", { name: "Write title, summary and posts" }).click();
   await expect(panel.getByText("Writing…")).toBeVisible();

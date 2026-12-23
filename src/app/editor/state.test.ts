@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { resetIdb, storedIn } from "../../../test/fake-idb";
-import { type Project, parseProject } from "../../model/project";
+import { applyAsk } from "../../ai/ask";
+import {
+  type ClipTranscript,
+  type Project,
+  parseProject,
+  withTranscript,
+} from "../../model/project";
 import { getProject, saveProject } from "../../model/store";
 import {
   closeProject,
@@ -8,10 +14,12 @@ import {
   history,
   openProject,
   project,
+  redo,
   refreshProject,
   saveError,
   undo,
   update,
+  updateClip,
   updateClipOf,
   updateProject,
 } from "./state";
@@ -103,5 +111,45 @@ describe("an answer that comes once another project is open", () => {
     expect(history.value.undo).toBe(1);
     expect(await updateProject("p3", (p) => p)).toBeNull();
     expect(await getProject("p3")).toBeNull();
+  });
+});
+
+describe("undoing a request that corrected the transcript", () => {
+  const said = (text: string): ClipTranscript => ({
+    text,
+    segments: [],
+    words: [{ text, start: 0, end: 1 }],
+    wordTimings: "exact",
+  });
+  const words = () => project.value?.clips.map((c) => c.transcript?.text);
+  const plan = (after: string) => ({
+    ...{ cuts: [cut], restore: [], zooms: [], layouts: [], blurs: [], chapters: null },
+    fixes: [{ clip: "a", before: said("dashbord"), after: said(after) }],
+  });
+
+  it("brings back the words and the edit in one step, and again with redo", async () => {
+    updateClip("a", (c) => withTranscript(c, "take", said("dashbord")));
+    update((p) => applyAsk(p, plan("dashboard")));
+    expect(words()).toEqual(["dashboard"]);
+    // Saving in between changes nothing to it.
+    await flushSave();
+    expect(history.value.undo).toBe(1);
+    undo();
+    expect(words()).toEqual(["dashbord"]);
+    expect(project.value?.cuts).toEqual([]);
+    redo();
+    expect(words()).toEqual(["dashboard"]);
+    expect(project.value?.cuts).toEqual([cut]);
+    undo();
+    expect(words()).toEqual(["dashbord"]);
+  });
+
+  it("leaves a word corrected by hand since", () => {
+    updateClip("a", (c) => withTranscript(c, "take", said("dashbord")));
+    update((p) => applyAsk(p, plan("dashboard")));
+    updateClip("a", (c) => withTranscript(c, "take", said("homepage")));
+    undo();
+    expect(words()).toEqual(["homepage"]);
+    expect(project.value?.cuts).toEqual([]);
   });
 });

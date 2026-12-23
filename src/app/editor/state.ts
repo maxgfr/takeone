@@ -2,11 +2,18 @@
  * The open project: one signal, edits saved shortly after they happen, and an
  * undo history. The history keeps the edit only (cuts, layouts, zooms, blurs,
  * style, order of the takes, texts), not the takes' recorded data, so a
- * hundred steps of undo stay small.
+ * hundred steps of undo stay small; a step that corrected transcripts (the
+ * AI's) keeps those.
  */
 import { batch, computed, signal } from "@preact/signals";
 import { outputDuration, type Segment, segmentsOf } from "../../edit/timeline";
-import { type Clip, type Project, withStoredTakes } from "../../model/project";
+import {
+  type Clip,
+  type ClipTranscript,
+  type Project,
+  withStoredTakes,
+  withTranscript,
+} from "../../model/project";
 import { getMedia, getProject, saveProject } from "../../model/store";
 
 export const project = signal<Project | null>(null);
@@ -44,8 +51,50 @@ function withEdit(p: Project, e: Edit): Project {
   return { ...rest, clips, zooms };
 }
 
-const undoStack: Edit[] = [];
-const redoStack: Edit[] = [];
+/** A take's transcript as a step changed it. */
+interface TextChange {
+  clip: string;
+  of: "take" | "over";
+  before: ClipTranscript | null;
+  after: ClipTranscript | null;
+}
+
+const textOf = (c: Clip, of: "take" | "over") =>
+  (of === "take" ? c.takeTranscript : c.voiceover?.transcript) ?? null;
+
+function textChanges(from: Project, to: Project): TextChange[] {
+  return to.clips.flatMap((c) => {
+    const was = from.clips.find((x) => x.id === c.id);
+    if (!was || was === c) return [];
+    return (["take", "over"] as const).flatMap((of) => {
+      const [before, after] = [textOf(was, of), textOf(c, of)];
+      return before === after ? [] : [{ clip: c.id, of, before, after }];
+    });
+  });
+}
+
+/** Puts the transcripts of a step back; one changed again since (a word fixed by hand) stays. */
+function withTexts(p: Project, texts: readonly TextChange[], to: "before" | "after"): Project {
+  if (!texts.length) return p;
+  const from = to === "before" ? "after" : "before";
+  const clips = p.clips.map((c) =>
+    texts.reduce(
+      (x, t) =>
+        t.clip === x.id && textOf(x, t.of) === t[from] ? withTranscript(x, t.of, t[to]) : x,
+      c,
+    ),
+  );
+  return { ...p, clips };
+}
+
+/** The edit on the other side of a step, and the transcripts the step changed. */
+interface Step {
+  edit: Edit;
+  texts: readonly TextChange[];
+}
+
+const undoStack: Step[] = [];
+const redoStack: Step[] = [];
 export const history = signal({ undo: 0, redo: 0 });
 let lastAt = 0;
 let lastTag = "";
@@ -158,15 +207,17 @@ export function update(fn: (p: Project) => Project, tag = ""): void {
   const p = project.value;
   if (!p) return;
   const now = Date.now();
-  if (!tag || tag !== lastTag || now - lastAt > 1000) {
-    undoStack.push(editOf(p));
+  const next = fn(p);
+  const texts = textChanges(p, next);
+  if (!tag || tag !== lastTag || now - lastAt > 1000 || texts.length) {
+    undoStack.push({ edit: editOf(p), texts });
     if (undoStack.length > 150) undoStack.shift();
   }
   lastAt = now;
   lastTag = tag;
   redoStack.length = 0;
   history.value = { undo: undoStack.length, redo: 0 };
-  project.value = fn(p);
+  project.value = next;
   scheduleSave();
 }
 
@@ -228,11 +279,11 @@ export function undo(): void {
   const p = project.value;
   const prev = undoStack.pop();
   if (!p || !prev) return;
-  redoStack.push(editOf(p));
+  redoStack.push({ edit: editOf(p), texts: prev.texts });
   lastTag = "";
   batch(() => {
     history.value = { undo: undoStack.length, redo: redoStack.length };
-    project.value = withEdit(p, prev);
+    project.value = withTexts(withEdit(p, prev.edit), prev.texts, "before");
   });
   scheduleSave();
 }
@@ -241,11 +292,11 @@ export function redo(): void {
   const p = project.value;
   const next = redoStack.pop();
   if (!p || !next) return;
-  undoStack.push(editOf(p));
+  undoStack.push({ edit: editOf(p), texts: next.texts });
   lastTag = "";
   batch(() => {
     history.value = { undo: undoStack.length, redo: redoStack.length };
-    project.value = withEdit(p, next);
+    project.value = withTexts(withEdit(p, next.edit), next.texts, "after");
   });
   scheduleSave();
 }
