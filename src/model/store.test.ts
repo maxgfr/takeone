@@ -7,6 +7,7 @@ import {
   mediaKeys,
   mediaWriter,
   migrateMedia,
+  putMedia,
   saveProject,
   sweepOrphanMedia,
 } from "./store";
@@ -70,6 +71,21 @@ describe("media on an origin shared by several sites", () => {
     projects.failOpen = true;
     await expect(mediaWriter("p1", "c1-screen")).rejects.toThrow();
     expect(at("takeone", "projects", "p1", "c1-screen")).toBeUndefined();
+  });
+
+  it("reads back from IndexedDB what the browser cannot write to a file", async () => {
+    root.readOnly = true;
+    const writer = await mediaWriter("p1", "c1-screen");
+    await writer.write(new Blob(["one;"]));
+    await writer.write(new Blob(["two;"]));
+    await writer.close("video/mp4");
+    expect(await (await getMedia("p1", "c1-screen", "video/mp4"))?.text()).toBe("one;two;");
+    await putMedia("p1", "c1-poster", new Blob(["still"]));
+    expect(await (await getMedia("p1", "c1-poster"))?.text()).toBe("still");
+    expect(await mediaKeys("")).toEqual([]);
+    // One recorded when an empty file was left in its place.
+    await put(["takeone", "projects", "p1", "c1-screen"], "");
+    expect(await (await getMedia("p1", "c1-screen", "video/mp4"))?.text()).toBe("one;two;");
   });
 
   it("lets go of a file whose writes failed", async () => {

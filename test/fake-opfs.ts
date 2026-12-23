@@ -22,7 +22,10 @@ export class FakeFile {
       dir.children.set(this.name, this);
     };
   }
-  async createWritable() {
+  get createWritable() {
+    return this.parent.readOnly ? undefined : () => this.open();
+  }
+  private async open() {
     if (this.parent.failOpen) throw new DOMException("full", "QuotaExceededError");
     const parts: Blob[] = [];
     return {
@@ -44,6 +47,8 @@ export class FakeDir {
   readonly kind = "directory";
   children = new Map<string, Node>();
   failOpen = false;
+  /** Files are made and read, not written (an older Safari). */
+  readOnly = false;
   constructor(public name: string) {}
   async getDirectoryHandle(name: string, o?: { create?: boolean }): Promise<FakeDir> {
     const c = this.children.get(name);
@@ -51,6 +56,7 @@ export class FakeDir {
     if (c || !o?.create) throw new DOMException(name, c ? "TypeMismatchError" : "NotFoundError");
     const d = new FakeDir(name);
     d.failOpen = this.failOpen;
+    d.readOnly = this.readOnly;
     this.children.set(name, d);
     return d;
   }

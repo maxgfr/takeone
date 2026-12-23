@@ -215,6 +215,26 @@ type Writable = FileSystemFileHandle & {
 };
 
 /**
+ * A file of `dir`, made if it is not there, opened for writing; null where the browser only reads
+ * them (older Safari). The empty file it made does not stay when it cannot be written.
+ */
+async function openFile(
+  dir: FileSystemDirectoryHandle | null,
+  name: string,
+): Promise<FileSystemWritableFileStream | null> {
+  const handle = (await dir?.getFileHandle(name, { create: true })) as Writable | undefined;
+  if (!handle) return null;
+  let stream: FileSystemWritableFileStream | null = null;
+  try {
+    stream = (await handle.createWritable?.()) ?? null;
+    return stream;
+  } finally {
+    if (!stream && (await handle.getFile().catch(() => null))?.size === 0)
+      await dir?.removeEntry(name).catch(() => undefined);
+  }
+}
+
+/**
  * Appends chunks to one media file as they arrive; `close` resolves once it is all on disk, or
  * rejects when some of it is not (what was `saved` before stays there).
  */
@@ -233,16 +253,7 @@ const partName = (key: string, i: number) => (i === 0 ? key : `${key}.${i}`);
 export async function mediaWriter(projectId: string, key: string): Promise<MediaWriter> {
   const dir = await projectDir(projectId, true);
   let part = 0;
-  const open = async (): Promise<FileSystemWritableFileStream | null> => {
-    const name = partName(key, part);
-    const handle = (await dir?.getFileHandle(name, { create: true })) as Writable | undefined;
-    try {
-      return handle?.createWritable ? await handle.createWritable() : null;
-    } catch (err) {
-      await dir?.removeEntry(name).catch(() => undefined);
-      throw err;
-    }
-  };
+  const open = () => openFile(dir, partName(key, part));
   let stream = await open();
   if (stream) {
     // Writes are queued: MediaRecorder hands chunks faster than a disk may take them.
@@ -314,9 +325,8 @@ export async function mediaWriter(projectId: string, key: string): Promise<Media
 
 export async function putMedia(projectId: string, key: string, blob: Blob): Promise<void> {
   const dir = await projectDir(projectId, true);
-  const handle = (await dir?.getFileHandle(key, { create: true })) as Writable | undefined;
-  if (handle?.createWritable) {
-    const w = await handle.createWritable();
+  const w = await openFile(dir, key);
+  if (w) {
     try {
       await w.write(blob);
       await w.close();
@@ -332,6 +342,7 @@ export async function putMedia(projectId: string, key: string, blob: Blob): Prom
 
 /** A media file, typed: OPFS files carry no type of their own. */
 export async function getMedia(projectId: string, key: string, type = ""): Promise<Blob | null> {
+  let empty: File | null = null;
   for (const dir of [await projectDir(projectId, false), await legacyProjectDir(projectId)]) {
     if (!dir) continue;
     const parts: File[] = [];
@@ -346,10 +357,15 @@ export async function getMedia(projectId: string, key: string, type = ""): Promi
     }
     const file = parts[0];
     if (!file) continue;
+    if (parts.length === 1 && file.size === 0) {
+      // What a browser that cannot write files left there: the media are in IndexedDB.
+      empty = file;
+      continue;
+    }
     return parts.length > 1 || (type && file.type !== type) ? new Blob(parts, { type }) : file;
   }
   const blob = (await done((await store("media")).get(`${projectId}:${key}`))) as Blob | undefined;
-  return blob ?? null;
+  return blob ?? empty;
 }
 
 /** Every media file whose key ends with `suffix`, in any project's folder. */
