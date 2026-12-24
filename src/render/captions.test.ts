@@ -159,6 +159,17 @@ describe("a translation cut into since it was made", () => {
     const translations = { fr: [{ ...piece, source: "this is the dashboard." }] };
     expect(cues({ translations, cuts: [cut(0, 0.45)] })).toEqual(["Voici le tableau de bord."]);
   });
+
+  it("does not keep a word corrected since the translation, then cut", () => {
+    const text = "Voici le tableaux de Bob.";
+    const translations = { fr: [{ ...piece, text, source: "So this is the dashbob." }] };
+    // Corrected only: the translation stands, as before.
+    expect(cues({ translations })).toEqual([text]);
+    expect(cues({ translations, cuts: [cut(1.25, 2.1)] })).toEqual(["So this is the"]);
+    // One corrected and kept, another one that was never translated cut.
+    const fixed = { fr: [{ ...piece, text, source: "this is the dashbob." }] };
+    expect(cues({ translations: fixed, cuts: [cut(0, 0.45)] })).toEqual([text]);
+  });
 });
 
 describe("line breaking", () => {

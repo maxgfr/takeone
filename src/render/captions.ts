@@ -156,17 +156,25 @@ function inRange(clip: Clip, range: Range, last: boolean): CaptionWord[] {
 
 type Piece = Project["translations"][string][number];
 
-/** A word this sentence was translated with was cut since (a hesitation aside: it says nothing). */
+/**
+ * A word this sentence was translated with was cut since (a hesitation aside: it says nothing),
+ * under the spelling it had then or, corrected in between, another one.
+ */
 function outdated(p: Project, clip: Clip, x: Piece, said: readonly CaptionWord[]): boolean {
   if (x.source === undefined) return false;
+  const says = (text: string) => !isFiller(text, clip.transcript?.language);
   const times = (list: readonly string[], text: string) => list.filter((y) => y === text).length;
+  /** The words of `a` that are not in `b`, as many times as they are missing. */
+  const without = (a: readonly string[], b: readonly string[]) =>
+    a.filter((text, i) => times(a.slice(0, i + 1), text) > times(b, text));
   const source = words(x.source);
   const left = said.filter((w) => !isCut(p.cuts, clip.id, w)).flatMap((w) => words(w.text));
-  return said.some(
-    (w) =>
-      isCut(p.cuts, clip.id, w) &&
-      !isFiller(w.text, clip.transcript?.language) &&
-      words(w.text).some((text) => times(source, text) > times(left, text)),
+  const cut = said.filter((w) => isCut(p.cuts, clip.id, w) && says(w.text));
+  const gone = without(source, left).filter(says);
+  // More words went than were only corrected: a corrected one was cut.
+  const more = gone.length > without(left, source).filter(says).length;
+  return cut.some((w) =>
+    words(w.text).some((text) => gone.includes(text) || (more && !source.includes(text))),
   );
 }
 
