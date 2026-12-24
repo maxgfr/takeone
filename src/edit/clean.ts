@@ -13,18 +13,22 @@ type Word = { text: string; start: number; end: number };
 export const FILLERS: Record<string, string[]> = {
   en: ["um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "hmm", "hm", "mm", "mhm"],
   fr: ["euh", "euhh", "heu", "hum", "hmm", "bah", "ben", "euhm"],
-  es: ["eh", "em", "ehm", "mmm", "hmm"],
+  es: ["eh", "ehh", "eeh", "eee", "em", "emm", "ehm", "mmm", "hmm"],
   de: ["äh", "ähm", "öh", "öhm", "hm", "hmm", "ehm"],
   it: ["ehm", "uhm", "eh", "ehh", "mmm"],
   pt: ["ãh", "ahn", "hum", "hmm", "eh", "uhm"],
   nl: ["eh", "ehm", "uh", "uhm", "hmm"],
   sv: ["eh", "öh", "ehm", "hmm"],
   pl: ["yyy", "eee", "hmm", "em"],
-  tr: ["ıı", "eee", "hmm"],
+  tr: ["ıı", "ııı", "ıh", "ımm", "eee", "hım", "hımm", "hmm"],
   ru: ["э", "ээ", "эм", "мм", "хм"],
-  ja: ["えー", "えーと", "あのー", "うーん"],
-  zh: ["嗯", "呃"],
-  ko: ["음", "어"],
+  // Not ええ (yes), うん (yes) nor あの (that).
+  ja: "えー えーと えーとー えーっと えっと えっとー えと ええと ええっと あのー あのう あー うー うーん うーんと んー んーと".split(
+    " ",
+  ),
+  // Not 嗯嗯 (yes).
+  zh: ["嗯", "呃", "呃呃"],
+  ko: ["음", "으음", "어음", "어", "으", "흠"],
 };
 
 /** English sounds that are ordinary words elsewhere: "um" (around, a, about), "er" (he, there, is). */
@@ -33,18 +37,17 @@ const WORDS: Record<string, string[]> = {
   er: ["de", "nl", "da", "sv", "no", "nb", "nn", "is", "tr"],
 };
 
-/** The word without its punctuation, lower-cased. */
-export function bare(text: string): string {
-  return text
-    .toLowerCase()
+/** The word without its punctuation, lower-cased (a Turkish "I" is an "ı"). */
+export function bare(text: string, language = "en"): string {
+  return (language === "tr" ? text.toLocaleLowerCase("tr") : text.toLowerCase())
     .replace(/[\p{P}\p{S}]+/gu, "")
     .trim();
 }
 
 export function isFiller(text: string, language = "en"): boolean {
-  const w = bare(text);
-  if (!w) return false;
   const lang = language.toLowerCase().split(/[-_]/)[0] ?? "en";
+  const w = bare(text, lang);
+  if (!w) return false;
   if (FILLERS[lang]?.includes(w)) return true;
   return (FILLERS.en ?? []).includes(w) && !WORDS[w]?.includes(lang);
 }
@@ -71,16 +74,38 @@ export function isCut(cuts: readonly Cut[], clipId: string, w: Word): boolean {
   return cuts.some((c) => c.clip === clipId && mid >= c.start && mid < c.end);
 }
 
+/**
+ * How many words from `i` make one hesitation, or 0. Whisper times Japanese by pieces of a word
+ * (え, ー, と): they are read together, from the start of a phrase so as not to split a word.
+ */
+function fillerLength(words: readonly Word[], i: number, language?: string): number {
+  const before = words[i - 1];
+  if (
+    /^ja\b/i.test(language ?? "") &&
+    (!before || /\p{P}\s*$/u.test(before.text) || (words[i] as Word).start - before.end > 0.1)
+  )
+    for (let n = 5; n > 1; n--) {
+      const run = words.slice(i, i + n);
+      const text = run.map((w) => w.text.trim()).join("");
+      if (run.length === n && isFiller(text, language)) return n;
+    }
+  return isFiller((words[i] as Word).text, language) ? 1 : 0;
+}
+
 /** Cuts for every filler word of a take. */
 export function fillerCuts(clip: Clip, existing: readonly Cut[] = []): Cut[] {
   const t = clip.transcript;
   if (!t) return [];
   const out: Cut[] = [];
-  t.words.forEach((w, i) => {
-    if (!isFiller(w.text, t.language) || isCut(existing, clip.id, w)) return;
-    const r = wordsRange(t.words, i, i);
+  for (let i = 0; i < t.words.length; i++) {
+    const n = fillerLength(t.words, i, t.language);
+    if (n === 0) continue;
+    const from = i;
+    i += n - 1;
+    if (t.words.slice(from, i + 1).every((w) => isCut(existing, clip.id, w))) continue;
+    const r = wordsRange(t.words, from, i);
     if (r) out.push({ id: newId("x"), clip: clip.id, ...r, reason: "filler" });
-  });
+  }
   return out;
 }
 

@@ -64,6 +64,44 @@ describe("fillers", () => {
     expect(isFiller("ähm", "de")).toBe(true);
   });
 
+  it("knows the longer spellings of Spanish, Turkish, Japanese, Chinese and Korean", () => {
+    for (const [word, language] of [
+      ["Ehh...", "es"],
+      ["Emm,", "es"],
+      ["Iıı,", "tr"],
+      ["Hımm", "tr"],
+      ["えっと、", "ja"],
+      ["えーっと", "ja"],
+      ["ええと", "ja"],
+      ["んー", "ja"],
+      ["呃呃", "zh"],
+      ["으음", "ko"],
+      ["흠", "ko"],
+    ] as const)
+      expect([word, language, isFiller(word, language)]).toEqual([word, language, true]);
+    // Yes, in each.
+    for (const [word, language] of [
+      ["ええ", "ja"],
+      ["うん", "ja"],
+      ["嗯嗯", "zh"],
+      ["응", "ko"],
+    ] as const)
+      expect([word, language, isFiller(word, language)]).toEqual([word, language, false]);
+  });
+
+  it("finds a Japanese hesitation that Whisper timed in pieces", () => {
+    const take = (...list: [string, number, number][]) => {
+      const c = clip("ja");
+      const transcript = c.transcript as NonNullable<typeof c.transcript>;
+      return { ...c, transcript: { ...transcript, words: list.map((x) => w(...x)) } };
+    };
+    const pieces = take(["え", 0, 0.2], ["ー", 0.2, 0.4], ["と、", 0.4, 0.6], ["今日", 0.6, 1]);
+    expect(fillerCuts(pieces).map((c) => [c.start, c.end])).toEqual([[0, 0.6]]);
+    // The end of "ねえー", in the middle of a sentence.
+    const inside = take(["ね", 0, 0.2], ["え", 0.2, 0.3], ["ー", 0.3, 0.4], ["今日", 0.4, 1]);
+    expect(fillerCuts(inside)).toEqual([]);
+  });
+
   it("cuts each filler with the gap after it", () => {
     const cuts = fillerCuts(clip("fr"));
     expect(cuts.map((c) => [c.start, c.end, c.reason])).toEqual([
