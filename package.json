@@ -23,7 +23,7 @@
     "@ai-sdk/openai-compatible": "3.0.109",
     "@huggingface/transformers": "4.3.2",
     "@jitsi/rnnoise-wasm": "0.2.1",
-    "@noble/curves": "2.4.0",
+    "@noble/curves": "2.5.1",
     "@preact/signals": "2.12.0",
     "ai": "7.1.15",
     "gifenc": "1.0.3",
