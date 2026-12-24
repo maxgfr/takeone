@@ -218,3 +218,48 @@ test("a text typed while the takes are transcribed is neither lost nor replaced"
   await two.getByRole("button", { name: "Save the text" }).click();
   await expect(two.locator(".w")).toHaveCount(4);
 });
+
+test("a word being corrected stays as typed, goes to its own word, and Escape leaves it", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await context.grantPermissions(["camera", "microphone"]);
+  const next = await twoTakes(page);
+  const [one, two] = [1, 2].map((n) => page.getByRole("region", { name: `Take ${n}` }));
+  if (!one || !two) throw new Error("two takes");
+  await one.getByRole("button", { name: "Transcribe", exact: true }).click();
+  await next();
+  await expect(one.locator(".w")).toHaveCount(WORDS.length, { timeout: 15_000 });
+
+  const word = page.getByLabel("Correct the word");
+  await one.locator(".w", { hasText: "dashboard." }).dblclick();
+  await word.fill("nothing");
+  await page.keyboard.press("Escape");
+  await expect(one.locator(".w").last()).toHaveText("dashboard. ");
+
+  // Several words for one, once.
+  await one.locator(".w", { hasText: "dashboard." }).dblclick();
+  await word.fill("home page.");
+  await page.keyboard.press("Enter");
+  await expect(one.locator(".w")).toHaveText([
+    "So ",
+    "um, ",
+    "this ",
+    "is ",
+    "the ",
+    "home ",
+    "page. ",
+  ]);
+
+  // The other take's transcript arrives while a word is typed here.
+  await two.getByRole("button", { name: "Transcribe", exact: true }).click();
+  await expect(two.getByRole("status")).toBeVisible();
+  await one.locator(".w", { hasText: "home" }).dblclick();
+  await word.fill("front");
+  await next();
+  await expect(two.locator(".w")).toHaveCount(WORDS.length, { timeout: 15_000 });
+  await expect(word).toHaveValue("front");
+  await page.keyboard.press("Enter");
+  await expect(one.locator(".w").nth(5)).toHaveText("front ");
+});

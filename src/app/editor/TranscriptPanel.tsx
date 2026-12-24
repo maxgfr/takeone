@@ -26,6 +26,7 @@ import {
 import { unusedFiles } from "../../edit/voiceover";
 import {
   type Clip,
+  type ClipTranscript,
   type Cut,
   newId,
   shownOf,
@@ -47,6 +48,8 @@ const ENGINE_NAMES: Record<Engine, string> = {
   provider: "Your AI provider",
 };
 
+type Word = ClipTranscript["words"][number];
+
 /** The texts being typed, by take: they wait there until saved or cancelled. */
 const writing = signal<Record<string, string>>({});
 
@@ -55,8 +58,11 @@ function write(clip: string, text: string | null): void {
   writing.value = text === null ? rest : { ...rest, [clip]: text };
 }
 
-/** The word being corrected. */
-const correcting = signal<{ clip: string; i: number } | null>(null);
+/** The word being corrected, and what is typed in its place. */
+const correcting = signal<{ clip: string; i: number; was: Word; text: string } | null>(null);
+
+const sameWord = (a: Word | undefined, b: Word): boolean =>
+  a?.text === b.text && a.start === b.start && a.end === b.end;
 
 function key(clip: string, i: number): string {
   return `${clip}:${i}`;
@@ -181,13 +187,18 @@ function Words({
   const t = clip.transcript;
   if (!t) return null;
   if (t.words.length === 0) return <p class="muted small">No speech was found in this take.</p>;
-  const fix = correcting.value?.clip === clip.id ? correcting.value.i : -1;
-  const apply = (i: number, text: string) => {
+  const typing = correcting.value?.clip === clip.id ? correcting.value : null;
+  const fix = typing && sameWord(t.words[typing.i], typing.was) ? typing.i : -1;
+  const apply = () => {
+    const now = correcting.value;
+    // Closed already: the box loses the focus as it goes.
+    if (now?.clip !== clip.id) return;
     correcting.value = null;
-    const w = t.words[i];
-    if (!w || text.trim() === w.text) return;
+    if (now.text.trim() === now.was.text) return;
     updateClip(clip.id, (c) =>
-      c.transcript ? withTranscript(c, shownOf(c), reword(c.transcript, i, text)) : c,
+      c.transcript && sameWord(c.transcript.words[now.i], now.was)
+        ? withTranscript(c, shownOf(c), reword(c.transcript, now.i, now.text))
+        : c,
     );
   };
   return (
@@ -199,14 +210,17 @@ function Words({
               key={key(clip.id, i)}
               class="w-edit"
               aria-label="Correct the word"
-              value={w.text}
+              value={typing?.text}
               size={Math.max(3, w.text.length + 1)}
               ref={(el) => el?.focus()}
+              onInput={(e) => {
+                if (typing) correcting.value = { ...typing, text: e.currentTarget.value };
+              }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") apply(i, e.currentTarget.value);
+                if (e.key === "Enter") apply();
                 else if (e.key === "Escape") correcting.value = null;
               }}
-              onBlur={(e) => apply(i, e.currentTarget.value)}
+              onBlur={apply}
             />
           );
         const cut = isCut(cuts, clip.id, w);
@@ -224,7 +238,7 @@ function Words({
             title={cut ? "Cut: click to bring it back" : "Double-click to correct"}
             onDblClick={() => {
               window.getSelection()?.removeAllRanges();
-              correcting.value = { clip: clip.id, i };
+              correcting.value = { clip: clip.id, i, was: w, text: w.text };
             }}
             onClick={() => {
               if (window.getSelection()?.isCollapsed === false) return;
