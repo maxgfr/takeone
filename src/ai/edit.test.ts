@@ -248,3 +248,27 @@ describe("planEdit", () => {
     expect(next.cuts.length).toBe(plan.cuts.length);
   });
 });
+
+describe("applyPlan", () => {
+  it("keeps what an earlier edit blurred when this one did not look at the screen", async () => {
+    answers.edit = { zooms: [], layouts: [], blurs: [] };
+    const email = {
+      id: "bold",
+      clip: "c1",
+      start: 8,
+      end: 16,
+      box: { x: 0.3, y: 0.4, w: 0.2, h: 0.05 },
+      auto: true,
+    };
+    const p = project({ blurs: [email] });
+    const plan = await planEdit(settings, p, {
+      visual: true,
+      retakes: false,
+      clean: false,
+      chapters: false,
+      language: null,
+    });
+    expect(applyPlan(p, plan, true).blurs.map((b) => b.id)).toEqual(["bold"]);
+    expect(applyPlan(p, { ...plan, saw: true }, true).blurs).toEqual([]);
+  });
+});

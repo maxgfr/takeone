@@ -188,6 +188,8 @@ export interface EditPlan {
   cuts: Cut[];
   chapters: Chapter[] | null;
   notes: EditNote[];
+  /** The model was shown the screen: without it, it could find nothing to blur. */
+  saw: boolean;
 }
 
 /** The model's answer as edit items; whatever points outside the takes is dropped. */
@@ -286,10 +288,10 @@ export function planFromAnswer(
 export interface EditOptions {
   /** Zooms, layouts and blurs from the screen and the words. */
   visual: boolean;
-  retakes: boolean;
-  /** Filler words and long pauses. */
   /** Show the model stills of the screen, when it can see (it does unless this is false). */
   see?: boolean;
+  retakes: boolean;
+  /** Filler words and long pauses. */
   clean: boolean;
   chapters: boolean;
   language: string | null;
@@ -351,7 +353,7 @@ export async function planEdit(
       effort: "medium",
       signal,
     });
-    return planFromAnswer(p, answer, stills);
+    return { ...planFromAnswer(p, answer, stills), saw: stills.length > 0 };
   };
 
   const [placed, retakes, chapters] = await Promise.all([
@@ -420,16 +422,21 @@ export async function planEdit(
     cuts,
     chapters,
     notes,
+    saw: placed?.saw ?? false,
   };
 }
 
-/** The plan applied: earlier automatic zooms, layouts and blurs give way to the new ones. */
+/**
+ * The plan applied: earlier automatic zooms, layouts and blurs give way to the new ones. The
+ * blurs only when the model saw the screen: what they hide must not show again without a look.
+ */
 export function applyPlan(p: Project, plan: EditPlan, visual: boolean): Project {
+  const blurs = plan.saw ? p.blurs.filter((b) => !b.auto) : p.blurs;
   return {
     ...p,
     zooms: visual ? [...p.zooms.filter((z) => !z.auto), ...plan.zooms] : p.zooms,
     layouts: visual ? [...p.layouts.filter((l) => !l.auto), ...plan.layouts] : p.layouts,
-    blurs: visual ? [...p.blurs.filter((b) => !b.auto), ...plan.blurs] : p.blurs,
+    blurs: visual ? [...blurs, ...plan.blurs] : p.blurs,
     cuts: [...p.cuts, ...plan.cuts],
     chapters: plan.chapters ?? p.chapters,
   };
