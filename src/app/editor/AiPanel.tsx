@@ -152,7 +152,10 @@ const draft = signal("");
 const see = signal(true);
 const step = signal("");
 
-/** One click for what people ask most; `full` is the whole automatic edit. */
+/**
+ * One click for what people ask most; `full` is the whole automatic edit. The screen is shown when
+ * the box says so, and never for those that have no use for it (`see` false).
+ */
 const QUICK: { label: string; request: string; see?: boolean; full?: boolean }[] = [
   { label: "Full edit", request: "Edit the whole video", full: true },
   {
@@ -175,7 +178,6 @@ const QUICK: { label: string; request: string; see?: boolean; full?: boolean }[]
   {
     label: "Zoom on what I show",
     request: "Zoom on what I talk about or click, where seeing it closer helps.",
-    see: true,
   },
   { label: "Chapters", request: "Split the video into chapters.", see: false },
 ];
@@ -222,6 +224,7 @@ function ask(p: Project, request: string, opts: { see: boolean; full?: boolean }
       (s, x, signal) =>
         planEdit(s, x, {
           visual: true,
+          see: opts.see,
           retakes: true,
           clean: true,
           chapters: true,

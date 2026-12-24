@@ -345,3 +345,21 @@ test("what the AI answers is one undo step, and goes to the video it was asked f
   await expect(title).toHaveValue("The dashboard");
   await expect(panel.getByLabel("Summary")).toHaveValue("A tour.");
 });
+
+test("with the screen kept from the model, no request sends a still of it", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["camera", "microphone"]);
+  const { asked, images } = await transcribedTake(page, "Not shown");
+  await page.getByRole("button", { name: "AI", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "AI" });
+  await panel.getByLabel("Show it the screen").uncheck();
+  await panel.getByRole("button", { name: "Full edit" }).click();
+  await expect(panel.locator(".ai-turn")).toHaveCount(1, { timeout: 20_000 });
+  await panel.getByRole("button", { name: "Zoom on what I show" }).click();
+  await expect(panel.locator(".ai-turn")).toHaveCount(2, { timeout: 20_000 });
+  expect(asked).toContain("edit");
+  expect(asked).toContain("ask");
+  expect([images.edit, images.ask]).toEqual([0, 0]);
+});

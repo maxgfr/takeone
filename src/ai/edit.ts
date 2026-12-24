@@ -288,6 +288,8 @@ export interface EditOptions {
   visual: boolean;
   retakes: boolean;
   /** Filler words and long pauses. */
+  /** Show the model stills of the screen, when it can see (it does unless this is false). */
+  see?: boolean;
   clean: boolean;
   chapters: boolean;
   language: string | null;
@@ -336,9 +338,9 @@ export async function planEdit(
 
   const visual = async () => {
     if (!options.visual) return null;
-    const canSee = visionProblem(settings) === null;
+    const canSee = options.see !== false && visionProblem(settings) === null;
     if (canSee) say("Looking at the screen…");
-    const stills = await gatherStills(settings, p, MAX_STILLS);
+    const stills = canSee ? await gatherStills(settings, p, MAX_STILLS) : [];
     say("Placing zooms, layouts and blurs…");
     const answer = await call(settings, {
       name: "edit",
