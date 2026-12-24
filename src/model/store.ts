@@ -398,30 +398,30 @@ export async function putMedia(projectId: string, key: string, blob: Blob): Prom
 
 /** A media file, typed: OPFS files carry no type of their own. */
 export async function getMedia(projectId: string, key: string, type = ""): Promise<Blob | null> {
-  let empty: File | null = null;
-  for (const dir of [await projectDir(projectId, false), await legacyProjectDir(projectId)]) {
-    if (!dir) continue;
-    const parts: File[] = [];
-    try {
-      for (;;) {
-        const handle = await dir.getFileHandle(partName(key, parts.length));
-        parts.push(await handle.getFile());
+  const dirs = [await projectDir(projectId, false), await legacyProjectDir(projectId)];
+  /** A part, where it is: some may have moved from the old place and others not. */
+  const partAt = async (i: number): Promise<File | null> => {
+    let empty: File | null = null;
+    for (const dir of dirs) {
+      try {
+        const file = await (await dir?.getFileHandle(partName(key, i)))?.getFile();
+        if (file?.size) return file;
+        empty ??= file ?? null;
+      } catch (err) {
+        // Not there: maybe in the old place, or in IndexedDB.
+        if (i > 0 && (err as Error).name !== "NotFoundError") throw err;
       }
-    } catch (err) {
-      // The end of the parts, or not there: maybe in the old place, or in IndexedDB.
-      if (parts.length && (err as Error).name !== "NotFoundError") throw err;
     }
-    const file = parts[0];
-    if (!file) continue;
-    if (parts.length === 1 && file.size === 0) {
-      // What a browser that cannot write files left there: the media are in IndexedDB.
-      empty = file;
-      continue;
-    }
+    return empty;
+  };
+  const parts: File[] = [];
+  for (let part = await partAt(0); part; part = await partAt(parts.length)) parts.push(part);
+  const file = parts[0];
+  if (file && (parts.length > 1 || file.size > 0))
     return parts.length > 1 || (type && file.type !== type) ? new Blob(parts, { type }) : file;
-  }
+  // An empty file is what a browser that cannot write files left there: the media are in IndexedDB.
   const blob = (await done((await store("media")).get(`${projectId}:${key}`))) as Blob | undefined;
-  return blob ?? empty;
+  return blob ?? file ?? null;
 }
 
 /** Every media file whose key ends with `suffix`, in any project's folder. */
@@ -438,12 +438,18 @@ export async function mediaKeys(suffix: string): Promise<{ projectId: string; ke
 }
 
 export async function deleteMedia(projectId: string, key: string): Promise<void> {
-  for (const dir of [await projectDir(projectId, false), await legacyProjectDir(projectId)]) {
-    try {
-      for (let i = 0; dir; i++) await dir.removeEntry(partName(key, i));
-    } catch {
-      // The end of the parts.
-    }
+  const dirs = [await projectDir(projectId, false), await legacyProjectDir(projectId)];
+  const remove = async (dir: FileSystemDirectoryHandle | null, name: string) => {
+    if (!dir) return false;
+    return dir.removeEntry(name).then(
+      () => true,
+      () => false,
+    );
+  };
+  // Until neither has the next part.
+  for (let i = 0; ; i++) {
+    const gone = await Promise.all(dirs.map((dir) => remove(dir, partName(key, i))));
+    if (!gone.includes(true)) break;
   }
   await done((await store("media", "readwrite")).delete(`${projectId}:${key}`));
 }

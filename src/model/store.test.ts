@@ -3,6 +3,7 @@ import { failCommits, resetIdb, storedIn } from "../../test/fake-idb";
 import { at, FakeDir, FakeFile, installOpfs, put, removeOpfs } from "../../test/fake-opfs";
 import { emptyProject, parseProject } from "./project";
 import {
+  deleteMedia,
   deleteProject,
   getMedia,
   mediaKeys,
@@ -63,6 +64,18 @@ describe("media on an origin shared by several sites", () => {
     await migrateMedia(["p1"]);
     expect(at("projects", "p1", "c1-mic")).toBeInstanceOf(FakeFile);
     expect(await (await getMedia("p1", "c1-mic", "audio/webm"))?.text()).toBe("voice");
+  });
+
+  it("reads whole a recording only part of which could move", async () => {
+    await put(["projects", "p1", "c1-mic"], "one;");
+    await put(["projects", "p1", "c1-mic.1"], "two;", false);
+    await put(["projects", "p1", "c1-mic.2"], "three;");
+    await migrateMedia(["p1"]);
+    expect(at("projects", "p1", "c1-mic.1")).toBeInstanceOf(FakeFile);
+    expect(await (await getMedia("p1", "c1-mic", "audio/webm"))?.text()).toBe("one;two;three;");
+    await deleteMedia("p1", "c1-mic");
+    expect(at("projects", "p1", "c1-mic.1")).toBeUndefined();
+    expect(at("takeone", "projects", "p1", "c1-mic.2")).toBeUndefined();
   });
 
   it("removes the files of takes no project kept, once they are a day old", async () => {
