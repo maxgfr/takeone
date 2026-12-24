@@ -6,7 +6,7 @@ from recording to the 4K export, happens in your browser.
 
 **→ [takeone.maxgfr.fr](https://takeone.maxgfr.fr/)**
 
-![The editor: transcript, preview with a camera bubble, timeline and settings](docs/editor.png)
+[![Demo: a recorded screen with a camera bubble is edited by deleting a sentence and an "um" from its text, then played with captions and exported](docs/demo.webp)](https://takeone.maxgfr.fr/)
 
 ## What it does
 
