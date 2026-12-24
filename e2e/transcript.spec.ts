@@ -147,3 +147,74 @@ const cors = {
   "access-control-allow-headers": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
 };
+
+/** Two takes with a voice, and a key; the speech-to-text answers wait for `next()`. */
+async function twoTakes(page: Page) {
+  await page.route(/models\.dev|openrouter\.ai/, (r) => r.abort());
+  const waiting: (() => void)[] = [];
+  await page.route("https://api.openai.com/v1/audio/transcriptions", async (route) => {
+    if (route.request().method() === "OPTIONS")
+      return route.fulfill({ status: 204, headers: cors });
+    await new Promise<void>((resolve) => waiting.push(resolve));
+    await route.fulfill({
+      headers: cors,
+      json: {
+        text: WORDS.map((w) => w[0]).join(" "),
+        language: "english",
+        duration: 3,
+        words: WORDS.map(([word, start, end]) => ({ word, start, end })),
+      },
+    });
+  });
+  await page.goto("./#/record");
+  await page.getByLabel("Name").fill("Two takes");
+  for (const n of [1, 2]) {
+    await page.getByLabel("Camera", { exact: true }).selectOption("none");
+    await page.getByLabel("Microphone", { exact: true }).selectOption("");
+    await page.getByRole("button", { name: "Start recording" }).click();
+    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 10_000 });
+    await page.waitForTimeout(2500);
+    await page.getByRole("button", { name: /Stop/ }).first().click();
+    await expect(page.locator(".tr-take")).toHaveCount(n, { timeout: 20_000 });
+    if (n === 1) await page.getByRole("button", { name: "Add a take" }).click();
+  }
+  await page.locator(".tr-settings summary").click();
+  await page.getByRole("button", { name: "AI settings" }).click();
+  await page.getByLabel("Provider").selectOption("openai");
+  await page.getByLabel("API key").fill("sk-test");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByLabel("Transcribe with").selectOption("provider");
+  return async () => {
+    await expect.poll(() => waiting.length).toBeGreaterThan(0);
+    waiting.shift()?.();
+  };
+}
+
+test("a text typed while the takes are transcribed is neither lost nor replaced", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await context.grantPermissions(["camera", "microphone"]);
+  const next = await twoTakes(page);
+  const [one, two] = [1, 2].map((n) => page.getByRole("region", { name: `Take ${n}` }));
+  if (!one || !two) throw new Error("two takes");
+  await page.getByRole("button", { name: "Transcribe all" }).click();
+  await expect(one.getByRole("status")).toBeVisible();
+  await two.getByRole("button", { name: "Write the text" }).click();
+  await two.getByLabel("Text of take 2").fill("What I wrote myself");
+  await next();
+  await expect(one.locator(".w")).toHaveCount(WORDS.length, { timeout: 15_000 });
+  await page.waitForTimeout(500);
+  await expect(two.getByLabel("Text of take 2")).toHaveValue("What I wrote myself");
+
+  // Leaving the editor and coming back finds it again.
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  await expect(page.getByRole("heading", { name: "Your recordings" })).toBeVisible();
+  await page.goBack();
+  await expect(two.getByLabel("Text of take 2")).toHaveValue("What I wrote myself");
+  await two.getByRole("button", { name: "Save the text" }).click();
+  await expect(two.locator(".w")).toHaveCount(4);
+});

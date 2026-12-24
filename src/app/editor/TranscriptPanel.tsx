@@ -47,8 +47,14 @@ const ENGINE_NAMES: Record<Engine, string> = {
   provider: "Your AI provider",
 };
 
-/** The take whose text is being typed. */
-const writing = signal<string | null>(null);
+/** The texts being typed, by take: they wait there until saved or cancelled. */
+const writing = signal<Record<string, string>>({});
+
+function write(clip: string, text: string | null): void {
+  const { [clip]: _, ...rest } = writing.value;
+  writing.value = text === null ? rest : { ...rest, [clip]: text };
+}
+
 /** The word being corrected. */
 const correcting = signal<{ clip: string; i: number } | null>(null);
 
@@ -110,13 +116,12 @@ function VoiceChoice({ clip }: { clip: Clip }) {
   );
 }
 
-function TypeBox({ clip }: { clip: Clip }) {
-  const text = useSignal(clip.takeTranscript?.text ?? "");
+function TypeBox({ clip, text }: { clip: Clip; text: string }) {
   const save = () => {
-    const typed = text.value.trim();
+    const typed = text.trim();
     const t = typed ? typedTranscript(typed, keptRanges(clip), spoken.value) : null;
     updateClip(clip.id, (c) => withTranscript(c, "take", t));
-    writing.value = null;
+    write(clip.id, null);
   };
   return (
     <div class="tr-type">
@@ -125,8 +130,8 @@ function TypeBox({ clip }: { clip: Clip }) {
         aria-label={`Text of take ${(project.value?.clips.indexOf(clip) ?? 0) + 1}`}
         rows={6}
         placeholder="Type or paste what is said in this take."
-        value={text.value}
-        onInput={(e) => (text.value = e.currentTarget.value)}
+        value={text}
+        onInput={(e) => write(clip.id, e.currentTarget.value)}
       />
       <p class="field-hint">
         The words are spread over the take, so their times are estimates: close enough to cut by the
@@ -136,7 +141,7 @@ function TypeBox({ clip }: { clip: Clip }) {
         <Button size="sm" variant="primary" onClick={save}>
           Save the text
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => (writing.value = null)}>
+        <Button size="sm" variant="ghost" onClick={() => write(clip.id, null)}>
           Cancel
         </Button>
       </div>
@@ -263,6 +268,7 @@ function Take({
   const shown = shownOf(clip);
   const label = sourceLabel(clip);
   const sound = !!voiceOf(clip);
+  const typed = writing.value[clip.id];
 
   return (
     <section class="tr-take" aria-label={`Take ${index + 1}`}>
@@ -282,8 +288,8 @@ function Take({
           <span class="spinner spinner-sm" aria-hidden="true" />
           {message}
         </p>
-      ) : writing.value === clip.id ? (
-        <TypeBox clip={clip} />
+      ) : typed !== undefined ? (
+        <TypeBox clip={clip} text={typed} />
       ) : !t || overPending ? (
         <div class="tr-actions">
           {overPending ? (
@@ -308,13 +314,13 @@ function Take({
             </Button>
           )}
           {!t && (
-            <Button size="sm" variant="ghost" onClick={() => (writing.value = clip.id)}>
+            <Button size="sm" variant="ghost" onClick={() => write(clip.id, "")}>
               Write the text
             </Button>
           )}
         </div>
       ) : null}
-      {t && writing.value !== clip.id && (
+      {t && (typed === undefined || message) && (
         <>
           <Words clip={clip} cuts={cuts} engine={engine} />
           <div class="tr-meta">
@@ -343,7 +349,7 @@ function Take({
                     <button
                       type="button"
                       class="link-btn small"
-                      onClick={() => (writing.value = clip.id)}
+                      onClick={() => write(clip.id, clip.takeTranscript?.text ?? "")}
                     >
                       Rewrite the text
                     </button>
@@ -454,7 +460,12 @@ export function TranscriptPanel({ engine }: { engine: PreviewEngine | null }) {
             size="sm"
             icon="text"
             onClick={async () => {
-              for (const c of waiting) if (!(await transcribeTake(c.id, "take"))) break;
+              for (const { id } of waiting) {
+                // Given its text by hand meanwhile, or being typed: that one is left alone.
+                const now = project.value?.clips.find((c) => c.id === id);
+                if (now?.transcript || writing.value[id] !== undefined) continue;
+                if (!(await transcribeTake(id, "take"))) break;
+              }
             }}
           >
             Transcribe all
