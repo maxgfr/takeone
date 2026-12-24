@@ -258,3 +258,21 @@ test("the editor fits a phone", async ({ page, context }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await expect(page.getByRole("button", { name: "Export", exact: true })).toBeInViewport();
 });
+  // Edited since, it is not the last video any more: what was cut must not be shared.
+  const video = page.getByRole("slider", { name: "Position in the video" });
+  const box = await video.boundingBox();
+  if (!box) throw new Error("no timeline");
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Cut", exact: true }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Share a live link" })).toBeVisible();
+  await expect(share).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(share).toBeVisible();
+  await page.keyboard.press("Escape");
+

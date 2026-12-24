@@ -75,8 +75,15 @@ function burnCaptions(
   drawCaptionsAt(ctx, W, H, { ...p, style }, clip, t);
 }
 
-/** The last video rendered in this session, and of which project, to share without rendering again. */
-const lastVideo = signal<{ blob: Blob; project: string } | null>(null);
+/** The last video rendered in this session, and what it shows, to share without rendering again. */
+const lastVideo = signal<{ blob: Blob; of: Project } | null>(null);
+
+/** Two states of a project give the same video (their titles and texts aside). */
+function sameVideo(a: Project, b: Project): boolean {
+  if (a.id !== b.id) return false;
+  const keys = ["clips", "cuts", "layouts", "zooms", "blurs", "style", "translations"] as const;
+  return keys.every((k) => a[k] === b[k] || JSON.stringify(a[k]) === JSON.stringify(b[k]));
+}
 
 export function download(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
@@ -181,7 +188,7 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
             onProgress,
             signal: ctrl.signal,
           });
-          lastVideo.value = { blob, project: current.id };
+          lastVideo.value = { blob, of: current };
           if (live) sharing.value = true;
           else if (wanted === "html") {
             busy.value = { ratio: 1, label: "Writing the page…" };
@@ -204,8 +211,9 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
     }
   };
 
-  // Never another project's video under this one's name.
-  const share = lastVideo.value?.project === p.id ? lastVideo.value : null;
+  // Never another project's video under this one's name, nor one from before the last edits.
+  const last = lastVideo.value;
+  const share = last && sameVideo(last.of, p) ? last : null;
   if (sharing.value && share)
     return (
       <Modal title="Share a live link" onClose={() => (sharing.value = false)} wide>
