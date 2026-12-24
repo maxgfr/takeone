@@ -363,3 +363,14 @@ test("with the screen kept from the model, no request sends a still of it", asyn
   expect(asked).toContain("ask");
   expect([images.edit, images.ask]).toEqual([0, 0]);
 });
+
+test("a request being typed is kept when a quick one is answered", async ({ page, context }) => {
+  await context.grantPermissions(["camera", "microphone"]);
+  await transcribedTake(page, "Typing");
+  await page.getByRole("button", { name: "AI", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "AI" });
+  await panel.getByLabel("Ask the AI").fill("Then cut the part about prices");
+  await panel.getByRole("button", { name: "Tighten" }).click();
+  await expect(panel.locator(".ai-turn")).toHaveCount(1, { timeout: 20_000 });
+  await expect(panel.getByLabel("Ask the AI")).toHaveValue("Then cut the part about prices");
+});

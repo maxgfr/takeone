@@ -270,7 +270,8 @@ function ask(p: Project, request: string, opts: { see: boolean; full?: boolean }
         from,
         to: next ? outputDuration(segmentsOf(next)) : from,
       });
-      if (isOpen(p)) draft.value = "";
+      // What is typed by now may be the next request.
+      if (isOpen(p) && draft.value.trim() === text) draft.value = "";
       return next;
     },
   );
