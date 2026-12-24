@@ -110,3 +110,78 @@ test("a voice-over recorded over the edit is heard and becomes the text", async 
   await expect(page.locator(".w").first()).toHaveText("So ");
   expect(errors).toEqual([]);
 });
+
+test("leaving the editor ends the voice-over being recorded, and keeps it", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await context.grantPermissions(["camera", "microphone"]);
+  await page.addInitScript(() => {
+    const w = window as { mics?: MediaStreamTrack[] };
+    w.mics = [];
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      const s = await open(c);
+      w.mics?.push(...s.getAudioTracks());
+      return s;
+    };
+  });
+  const live = () =>
+    page.evaluate(
+      () =>
+        (window as { mics?: MediaStreamTrack[] }).mics?.filter((t) => t.readyState === "live")
+          .length,
+    );
+  await page.goto("./#/record");
+  await page.getByLabel("Name").fill("Left early");
+  await page.getByLabel("Camera", { exact: true }).selectOption("none");
+  await page.getByLabel("Microphone", { exact: true }).selectOption("none");
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(5000);
+  await page.getByRole("button", { name: /Stop/ }).first().click();
+  await expect(page.getByLabel("Title")).toHaveValue("Left early", { timeout: 20_000 });
+  const editor = page.url();
+
+  // Everything cut: nothing plays, so nothing would ever stop the recording.
+  const video = page.getByRole("slider", { name: "Position in the video" });
+  const box = await video.boundingBox();
+  if (!box) throw new Error("no timeline");
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width + 20, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Cut", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Record voice-over" })).toBeDisabled();
+  await page.getByRole("button", { name: "Undo" }).click();
+
+  // During the countdown: nothing is recorded.
+  await page.getByRole("button", { name: "Record voice-over" }).click();
+  await expect(page.getByRole("button", { name: /Speak in/ })).toBeVisible({ timeout: 10_000 });
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  await expect(page.getByRole("heading", { name: "Your recordings" })).toBeVisible();
+  await expect.poll(live, { timeout: 6000 }).toBe(0);
+
+  // While it records: what was said until then is kept.
+  await page.goto(editor);
+  await page.getByRole("button", { name: "Record voice-over" }).click();
+  await expect(page.getByRole("button", { name: /Stop voice-over/ })).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  await expect(page.getByRole("heading", { name: "Your recordings" })).toBeVisible();
+  await expect.poll(live, { timeout: 6000 }).toBe(0);
+  await page.goto(editor);
+  // Its button stays busy as long as the transcription that follows, which may fetch a model.
+  await expect(page.getByRole("button", { name: "Voice-over", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+    { timeout: 15_000 },
+  );
+});

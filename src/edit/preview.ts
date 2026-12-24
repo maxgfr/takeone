@@ -143,7 +143,8 @@ export class PreviewEngine {
   private startedAt = 0;
   private startTime = 0;
   private current: string | null = null;
-  private disposed = false;
+  /** The editor was left: nothing plays any more. */
+  disposed = false;
   /** What the last frame drew: where the screen is, for the overlays that edit regions on it. */
   placement: { placement: Placement; clip: string; t: number } | null = null;
   /** Shows the whole screen, ignoring zooms (while a zoom's region is being edited). */
@@ -358,6 +359,8 @@ export class PreviewEngine {
   }
 
   dispose(): void {
+    // Whoever follows the playback (a voice-over being recorded) hears that it ends.
+    this.pause();
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     for (const d of this.decks())
