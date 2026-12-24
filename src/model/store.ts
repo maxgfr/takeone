@@ -42,6 +42,17 @@ function done<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
+/**
+ * Waits until what a transaction wrote is really kept: a request may succeed and the transaction
+ * still fail at the end (a full disk).
+ */
+function kept(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error("The browser could not store it."));
+  });
+}
+
 async function store(name: "projects" | "media", mode: IDBTransactionMode = "readonly") {
   return (await openDb()).transaction(name, mode).objectStore(name);
 }
@@ -61,7 +72,8 @@ export async function saveProject(p: Project, opened = false): Promise<Project> 
   if (stored && !stored.ok)
     throw new Error("Another version of takeone saved this video. Reload the page to open it.");
   const next = { ...(stored ? withStoredTakes(p, stored.project) : p), updatedAt: Date.now() };
-  await done(projects.put(next));
+  projects.put(next);
+  await kept(projects.transaction);
   return next;
 }
 
@@ -379,7 +391,9 @@ export async function putMedia(projectId: string, key: string, blob: Blob): Prom
     }
     return;
   }
-  await done((await store("media", "readwrite")).put(blob, `${projectId}:${key}`));
+  const media = await store("media", "readwrite");
+  media.put(blob, `${projectId}:${key}`);
+  await kept(media.transaction);
 }
 
 /** A media file, typed: OPFS files carry no type of their own. */

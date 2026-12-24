@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { resetIdb, storedIn } from "../../test/fake-idb";
+import { failCommits, resetIdb, storedIn } from "../../test/fake-idb";
 import { at, FakeDir, FakeFile, installOpfs, put, removeOpfs } from "../../test/fake-opfs";
 import { emptyProject, parseProject } from "./project";
 import {
@@ -170,3 +170,13 @@ describe("saving a project", () => {
     expect(storedIn("projects").get(fresh.id)).toMatchObject({ title: "New" });
   });
 });
+
+  it("is not done until it is really stored", async () => {
+    const p = await saveProject(emptyProject("Kept"));
+    failCommits(true);
+    await expect(saveProject({ ...p, title: "Lost" })).rejects.toThrow("full");
+    expect(storedIn("projects").get(p.id)).toMatchObject({ title: "Kept" });
+    failCommits(false);
+    await saveProject({ ...p, title: "Again" });
+    expect(storedIn("projects").get(p.id)).toMatchObject({ title: "Again" });
+  });
