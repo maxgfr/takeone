@@ -68,6 +68,8 @@ export async function buildSoundtrack(
   segments: readonly Segment[],
   onProgress?: (ratio: number, label: string) => void,
   signal?: AbortSignal,
+  /** Told when a voice cannot be read: the sound comes without it. */
+  onUnread?: () => void,
 ): Promise<Soundtrack | null> {
   const total = Math.ceil(outputDuration(segments) * RATE);
   const out = new Float32Array(Math.max(1, total));
@@ -92,7 +94,7 @@ export async function buildSoundtrack(
           part,
         );
         clean = res.channels[0] ?? voice;
-      }
+      } else onUnread?.();
       cleaned.set(p.key, clean);
     }
     const screen =

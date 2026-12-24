@@ -113,6 +113,24 @@ test("an export without sound, for want of an audio encoder, says so", async ({
   await expect(page.locator(".toast", { hasText: "Exported." })).toHaveCount(0);
 });
 
+test("an export whose voice cannot be read says so", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await context.grantPermissions(["camera", "microphone"]);
+  await recordTake(page, "Unreadable voice");
+  await page.evaluate(() => {
+    BaseAudioContext.prototype.decodeAudioData = () =>
+      Promise.reject(new DOMException("Unable to decode audio data", "EncodingError"));
+  });
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export and share" });
+  await dialog.getByLabel("Resolution").selectOption("720");
+  const download = page.waitForEvent("download", { timeout: 90_000 });
+  await dialog.getByRole("button", { name: "Export", exact: true }).click();
+  await download;
+  await expect(page.locator(".toast-error")).toContainText("voice");
+  await expect(page.locator(".toast", { hasText: "Exported." })).toHaveCount(0);
+});
+
 test("a live link needs no export first", async ({ page, context }) => {
   test.setTimeout(120_000);
   await context.grantPermissions(["camera", "microphone"]);

@@ -22,6 +22,8 @@ export interface VideoOptions {
   overlay?: Overlay;
   /** Told when the edit has sound this browser cannot encode: the video comes without it. */
   onSilent?: () => void;
+  /** Told when the voice of a take cannot be read: the video comes without it. */
+  onUnread?: () => void;
   onProgress?: Progress;
   signal?: AbortSignal;
 }
@@ -61,6 +63,7 @@ export async function renderVideo(project: Project, opts: VideoOptions): Promise
     segments,
     (r, label) => progress(r * 0.15, label),
     opts.signal,
+    opts.onUnread,
   );
 
   const canvas = document.createElement("canvas");
@@ -123,6 +126,7 @@ export async function renderAudio(
   project: Project,
   onProgress?: Progress,
   signal?: AbortSignal,
+  onUnread?: () => void,
 ): Promise<Blob> {
   const {
     AudioBufferSource,
@@ -138,6 +142,7 @@ export async function renderAudio(
     segments,
     (r, l) => onProgress?.(r * 0.9, l),
     signal,
+    onUnread,
   );
   if (!sound) throw new Error("This video has no sound.");
   const codec = await getFirstEncodableAudioCodec(["aac", "opus"]);

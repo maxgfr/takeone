@@ -137,6 +137,10 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
     // The HTML page's player draws its own captions (and switches language): never twice.
     const overlay = burn.value && wanted !== "html" ? burnCaptions : undefined;
     let silent = false;
+    let unread = false;
+    const onUnread = () => {
+      unread = true;
+    };
     try {
       await flushSave();
       const current = project.value ?? p;
@@ -158,7 +162,7 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
           );
           break;
         case "audio": {
-          const blob = await renderAudio(current, onProgress, ctrl.signal);
+          const blob = await renderAudio(current, onProgress, ctrl.signal, onUnread);
           download(blob, fileName(current.title, blob.type === "audio/mp4" ? "m4a" : "webm"));
           break;
         }
@@ -185,6 +189,7 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
             onSilent: () => {
               silent = true;
             },
+            onUnread,
             onProgress,
             signal: ctrl.signal,
           });
@@ -199,6 +204,12 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
       if (silent)
         toast(
           "Exported without its sound: this browser cannot encode audio. Try a recent Chrome or Edge.",
+          "error",
+          12_000,
+        );
+      else if (unread)
+        toast(
+          "Exported without the voice of a take: this browser could not read its recording.",
           "error",
           12_000,
         );
