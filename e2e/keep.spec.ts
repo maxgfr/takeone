@@ -134,6 +134,49 @@ test("a tab with no edits of its own takes up the other's, and never undoes them
   await expect(other.getByLabel("Title", { exact: true })).toHaveValue("Renamed there");
 });
 
+test("what comes to a tab in the background goes to the video as another tab edited it", async ({
+  page,
+  context,
+}) => {
+  await allow(context);
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await context.route(/models\.dev|openrouter\.ai/, (r) => r.abort());
+  await context.route("https://api.openai.com/v1/audio/transcriptions", async (route) => {
+    if (route.request().method() === "OPTIONS")
+      return route.fulfill({ status: 204, headers: cors });
+    await asked;
+    const words = [{ word: "Hello.", start: 0.2, end: 0.6 }];
+    await route.fulfill({
+      headers: cors,
+      json: { text: "Hello.", language: "english", duration: 2, words },
+    });
+  });
+  await record(page, "First name");
+  await page.locator(".tr-settings summary").click();
+  await page.getByRole("button", { name: "AI settings" }).click();
+  await page.getByLabel("Provider").selectOption("openai");
+  await page.getByLabel("API key").fill("sk-test");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByLabel("Transcribe with").selectOption("provider");
+  await page.getByRole("button", { name: "Transcribe", exact: true }).click();
+  await expect(page.locator(".tr-busy")).toBeVisible();
+
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await other.getByLabel("Title", { exact: true }).fill("Renamed there");
+  await other.waitForTimeout(1500);
+  answer();
+  await expect(page.locator(".w")).toHaveCount(1, { timeout: 15_000 });
+  await page.waitForTimeout(1500);
+  await other.reload();
+  await expect(other.getByLabel("Title", { exact: true })).toHaveValue("Renamed there");
+  await expect(other.locator(".w")).toHaveCount(1);
+});
+
 test("a project this version cannot read keeps its files", async ({ page, context }) => {
   await allow(context);
   await record(page, "From later");

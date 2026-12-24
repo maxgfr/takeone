@@ -245,6 +245,8 @@ async function reach(
   fn: (p: Project) => Project,
 ): Promise<Project | null> {
   const open = () => project.value?.id === id;
+  // A tab in the background: another one may have edited the video since.
+  if (open()) await refreshProject();
   const stored = open() ? null : await getProject(id);
   if (open()) {
     here();
