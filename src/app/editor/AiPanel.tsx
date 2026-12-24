@@ -11,7 +11,7 @@
 import { signal, useSignal } from "@preact/signals";
 import { type LlmSettings, languageName, RESPONSE_LANGUAGES } from "llm-connect";
 import { useEffect } from "preact/hooks";
-import { applyAsk, askEdit } from "../../ai/ask";
+import { applyAsk, askEdit, type Fix, planNow } from "../../ai/ask";
 import { visionProblem } from "../../ai/call";
 import { applyPlan, type EditNote, planEdit } from "../../ai/edit";
 import { llmState, loadLlmSettings, modelLabel, savedSettings } from "../../ai/settings";
@@ -21,13 +21,7 @@ import { isCut } from "../../edit/clean";
 import { clipAt, removeItem } from "../../edit/ops";
 import type { PreviewEngine } from "../../edit/preview";
 import { outputDuration, segmentsOf } from "../../edit/timeline";
-import {
-  type ClipTranscript,
-  newId,
-  type Project,
-  shownOf,
-  withTranscript,
-} from "../../model/project";
+import { newId, type Project, withTranscript } from "../../model/project";
 import { ModelSettingsModal } from "../ModelSettings";
 import { clock } from "../Record";
 import { Button, copyText, errorText, Field, Icon, IconButton, toast } from "../ui";
@@ -145,7 +139,7 @@ interface Turn {
   reply: string;
   notes: EditNote[];
   /** For each word correction listed: the take, its text before and after. */
-  fixes: Record<string, { clip: string; before: ClipTranscript; after: ClipTranscript }>;
+  fixes: Record<string, Fix>;
   /** The edited video's length before and after. */
   from: number;
   to: number;
@@ -256,9 +250,13 @@ function ask(p: Project, request: string, opts: { see: boolean; full?: boolean }
   void run(
     "edit",
     (s, x, signal) => askEdit(s, x, text, { history, see: opts.see, signal, onProgress: progress }),
-    async (plan, p) => {
+    async (asked, p) => {
       step.value = "";
-      const next = await updateProject(p.id, (x) => applyAsk(x, plan));
+      let plan = asked;
+      const next = await updateProject(p.id, (x) => {
+        plan = planNow(x, asked);
+        return applyAsk(x, plan);
+      });
       const fixes: Turn["fixes"] = {};
       for (const f of plan.fixes) fixes[`fix-${f.clip}`] = f;
       addTurn(p, {
@@ -282,7 +280,7 @@ function Changes({ p, turn, engine }: { p: Project; turn: Turn; engine: PreviewE
   const drop = (n: EditNote) => {
     if (n.kind === "fix") {
       const f = turn.fixes[n.id];
-      if (f) updateClip(f.clip, (c) => withTranscript(c, shownOf(c), f.before));
+      if (f) updateClip(f.clip, (c) => withTranscript(c, f.of, f.before));
     } else if (n.kind === "chapter")
       update((x) => ({ ...x, chapters: x.chapters.filter((c) => c.id !== n.id) }));
     else if (n.id) update((x) => removeItem(x, n.kind as "zoom" | "layout" | "blur" | "cut", n.id));

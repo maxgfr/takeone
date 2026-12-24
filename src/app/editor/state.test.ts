@@ -124,7 +124,7 @@ describe("undoing a request that corrected the transcript", () => {
   const words = () => project.value?.clips.map((c) => c.transcript?.text);
   const plan = (after: string) => ({
     ...{ cuts: [cut], restore: [], zooms: [], layouts: [], blurs: [], chapters: null },
-    fixes: [{ clip: "a", before: said("dashbord"), after: said(after) }],
+    fixes: [{ clip: "a", of: "take" as const, after: said(after) }],
   });
 
   it("brings back the words and the edit in one step, and again with redo", async () => {

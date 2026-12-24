@@ -17,6 +17,7 @@ import { reword } from "../edit/transcribe";
 import {
   type Blur,
   type Chapter,
+  type Clip,
   type ClipTranscript,
   type Cut,
   type LayoutRange,
@@ -84,9 +85,19 @@ export interface AskPlan {
   layouts: LayoutRange[];
   blurs: Blur[];
   chapters: Chapter[] | null;
-  /** A take's text, corrected: its text before, to drop the correction. */
-  fixes: { clip: string; before: ClipTranscript; after: ClipTranscript }[];
+  fixes: Fix[];
   notes: EditNote[];
+}
+
+/** The text of a take or of its voice-over, corrected. */
+export interface Fix {
+  clip: string;
+  of: "take" | "over";
+  /** The words recognised wrong, from the last one back, and what was said. */
+  words: { was: ClipTranscript["words"][number]; text: string }[];
+  /** The whole text before, to drop the correction, and after. */
+  before: ClipTranscript;
+  after: ClipTranscript;
 }
 
 /** What the model reads: the takes with every word (cut ones marked), the video's length, the chapters, what was asked before, and the request. */
@@ -132,21 +143,74 @@ export function uncut(cuts: readonly Cut[], clip: string, r: Range): Cut[] {
  * The plan applied: cuts brought back and added, the new zooms, layouts, blurs and chapters, and the
  * takes' texts corrected.
  */
-export function applyAsk(p: Project, plan: Omit<AskPlan, "reply" | "notes">): Project {
+export function applyAsk(
+  p: Project,
+  plan: Omit<AskPlan, "reply" | "notes" | "fixes"> & {
+    fixes: Pick<Fix, "clip" | "of" | "after">[];
+  },
+): Project {
   let cuts = [...p.cuts];
   for (const r of plan.restore) cuts = uncut(cuts, r.clip, r);
-  const fixed = new Map(plan.fixes.map((f) => [f.clip, f.after]));
+  const fixed = new Map(plan.fixes.map((f) => [f.clip, f]));
   return {
     ...p,
     clips: p.clips.map((c) => {
-      const text = fixed.get(c.id);
-      return text ? withTranscript(c, shownOf(c), text) : c;
+      const fix = fixed.get(c.id);
+      return fix ? withTranscript(c, fix.of, fix.after) : c;
     }),
     cuts: [...cuts, ...plan.cuts],
     zooms: [...p.zooms, ...plan.zooms],
     layouts: [...p.layouts, ...plan.layouts],
     blurs: [...p.blurs, ...plan.blurs],
     chapters: plan.chapters ?? p.chapters,
+  };
+}
+
+/** `words` corrected in the text of `clip` as it is; a word that is not there any more is left out. */
+function correct(
+  clip: Clip,
+  of: Fix["of"],
+  words: Fix["words"],
+): { fix: Fix; note: EditNote } | null {
+  const before = of === "over" ? clip.voiceover?.transcript : clip.takeTranscript;
+  if (!before) return null;
+  const at = ({ was }: Fix["words"][number]) =>
+    before.words.findIndex(
+      (w) => w.text === was.text && w.start === was.start && w.end === was.end,
+    );
+  const there = words.filter((w) => at(w) >= 0);
+  const first = there.at(-1);
+  if (!first) return null;
+  const after = there.reduce((t, w) => reword(t, at(w), w.text), before);
+  const changes = there.map((w) => `${w.was.text} → ${w.text || "∅"}`).reverse();
+  return {
+    fix: { clip: clip.id, of, words: there, before, after },
+    note: {
+      kind: "fix",
+      id: `fix-${clip.id}`,
+      clip: clip.id,
+      t: first.was.start,
+      what: `${changes.length} word${changes.length === 1 ? "" : "s"} corrected`,
+      why: changes.slice(0, 6).join(", ") + (changes.length > 6 ? "…" : ""),
+    },
+  };
+}
+
+/**
+ * The plan for the project as it is now that the answer is there: what was typed since the
+ * request stays, and the corrections go to the voice they were made for.
+ */
+export function planNow(p: Project, plan: AskPlan): AskPlan {
+  const now = plan.fixes.flatMap((f) => {
+    const clip = p.clips.find((c) => c.id === f.clip);
+    return (clip && correct(clip, f.of, f.words)) ?? [];
+  });
+  return {
+    ...plan,
+    fixes: now.map((x) => x.fix),
+    notes: plan.notes.flatMap((n) =>
+      n.kind === "fix" ? (now.find((x) => x.note.id === n.id)?.note ?? []) : [n],
+    ),
   };
 }
 
@@ -231,25 +295,15 @@ export function planFromAsk(p: Project, answer: AskAnswer, stills: readonly Stil
       .filter((f) => f.text.trim() !== before.words[f.word]?.text)
       // From the last word back, so the numbers of the others hold when one becomes several.
       .sort((a, b) => b.word - a.word);
-    const seen = new Set<number>();
-    let t = before;
-    const changes: string[] = [];
-    for (const f of mine) {
-      if (seen.has(f.word)) continue;
-      seen.add(f.word);
-      changes.unshift(`${before.words[f.word]?.text} → ${f.text.trim() || "∅"}`);
-      t = reword(t, f.word, f.text.trim());
+    const words: Fix["words"] = [];
+    for (const [j, f] of mine.entries()) {
+      const was = before.words[f.word];
+      if (was && f.word !== mine[j - 1]?.word) words.push({ was, text: f.text.trim() });
     }
-    if (!changes.length) continue;
-    fixes.push({ clip: clip.id, before, after: t });
-    notes.push({
-      kind: "fix",
-      id: `fix-${clip.id}`,
-      clip: clip.id,
-      t: before.words[mine[mine.length - 1]?.word ?? 0]?.start ?? 0,
-      what: `${changes.length} word${changes.length === 1 ? "" : "s"} corrected`,
-      why: changes.slice(0, 6).join(", ") + (changes.length > 6 ? "…" : ""),
-    });
+    const made = correct(clip, shownOf(clip), words);
+    if (!made) continue;
+    fixes.push(made.fix);
+    notes.push(made.note);
   }
 
   return {

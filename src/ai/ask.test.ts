@@ -1,6 +1,15 @@
 import { describe, expect, it } from "bun:test";
-import { type Cut, type Project, parseProject } from "../model/project";
-import { type AskAnswer, applyAsk, askInput, planFromAsk, uncut } from "./ask";
+import { reword } from "../edit/transcribe";
+import {
+  type Clip,
+  type ClipTranscript,
+  type Cut,
+  type Project,
+  parseProject,
+  withTranscript,
+  withVoice,
+} from "../model/project";
+import { type AskAnswer, applyAsk, askInput, planFromAsk, planNow, uncut } from "./ask";
 
 const WORDS = ["So", "this", "is", "the—", "so", "this", "is", "the", "dashbord.", "Bye."];
 
@@ -102,6 +111,47 @@ describe("planFromAsk", () => {
     ]);
     expect(plan.notes.find((n) => n.kind === "fix")?.what).toBe("2 words corrected");
     expect(plan.fixes[0]?.before === p.clips[0]?.transcript).toBe(true);
+  });
+});
+
+describe("an answer that comes after the text changed", () => {
+  const fix = [
+    { take: 1, word: 3, text: "the" },
+    { take: 1, word: 8, text: "dash board." },
+  ];
+  const plan = () => planFromAsk(project(), { ...none, fix }, []);
+  const said = (p: Project) => p.clips[0]?.transcript?.words.map((w) => w.text).join(" ");
+  const change = (fn: (c: Clip) => Clip): Project => {
+    const p = project();
+    return { ...p, clips: p.clips.map(fn) };
+  };
+
+  it("keeps the words corrected by hand meanwhile", () => {
+    // "the—" is corrected by hand, and one word more is typed in the first one.
+    const now = change((c) => {
+      const t = c.transcript as ClipTranscript;
+      return withTranscript(c, "take", reword(reword(t, 3, "their"), 0, "And so"));
+    });
+    const late = planNow(now, plan());
+    expect(said(applyAsk(now, late))).toBe("And so this is their so this is the dash board. Bye.");
+    expect(late.notes.map((n) => [n.what, n.why])).toEqual([
+      ["1 word corrected", "dashbord. → dash board."],
+    ]);
+    // Dropping the correction does not take the other words back.
+    expect(late.fixes[0]?.before).toBe(now.clips[0]?.transcript as ClipTranscript);
+  });
+
+  it("does not put the take's words on a voice-over recorded meanwhile", () => {
+    const over: ClipTranscript = {
+      text: "Hello.",
+      segments: [],
+      words: [{ text: "Hello.", start: 0, end: 1 }],
+      wordTimings: "exact",
+    };
+    const now = change((c) => withVoice(withTranscript(c, "over", over), "over"));
+    const next = applyAsk(now, planNow(now, plan()));
+    expect(said(next)).toBe("Hello.");
+    expect(next.clips[0]?.takeTranscript?.text).toContain("dash board.");
   });
 });
 
