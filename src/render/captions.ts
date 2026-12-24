@@ -382,7 +382,9 @@ export function captionCues(project: Project, language: string | null): CaptionC
           if (hi <= lo) continue;
           const inside = (w: CaptionWord) => {
             const mid = (w.start + w.end) / 2;
-            return mid >= lo && mid < hi;
+            // A translated word may span a cut: it is shown where it starts.
+            const at = pieces.some((x) => mid >= x.start && mid < x.end) ? mid : w.start;
+            return at >= lo && at < hi;
           };
           const text = page
             .map((line) =>

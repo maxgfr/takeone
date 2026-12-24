@@ -239,6 +239,15 @@ describe("captionCues", () => {
     expect(cues[3]?.start).toBeCloseTo(4.78 + 0.5);
   });
 
+  it("keeps a translated word said across a cut", () => {
+    const p = project({
+      translations: { fr: [{ clip: "a", text: "Bonjour", start: 0, end: 3 }] },
+      cuts: [{ id: "x", clip: "a", start: 1, end: 2, reason: "silence" }],
+    });
+    expect(captionAt(p, "a", 0.5, "fr")?.lines.flat()).toEqual(["Bonjour"]);
+    expect(captionCues(p, "fr").map((c) => c.text)).toEqual(["Bonjour"]);
+  });
+
   it("writes SubRip and WebVTT", () => {
     const cues = [
       { start: 0.2, end: 2, text: "So this is\nthe dashboard." },
