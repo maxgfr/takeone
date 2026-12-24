@@ -43,6 +43,27 @@ describe("fillers", () => {
     expect(isFiller("uh", "de")).toBe(true);
   });
 
+  it("leaves the words of a language that sound like a hesitation", () => {
+    // He, around; a; there; is.
+    for (const [word, language] of [
+      ["er", "de"],
+      ["um", "de-DE"],
+      ["um", "pt"],
+      ["er", "nl"],
+      ["er", "da"],
+      // This, that, thing.
+      ["este", "es"],
+      ["那个", "zh"],
+      ["あの", "ja"],
+      ["그", "ko"],
+      ["şey", "tr"],
+    ] as const)
+      expect([word, language, isFiller(word, language)]).toEqual([word, language, false]);
+    expect(isFiller("er")).toBe(true);
+    expect(isFiller("um", "fr")).toBe(true);
+    expect(isFiller("ähm", "de")).toBe(true);
+  });
+
   it("cuts each filler with the gap after it", () => {
     const cuts = fillerCuts(clip("fr"));
     expect(cuts.map((c) => [c.start, c.end, c.reason])).toEqual([

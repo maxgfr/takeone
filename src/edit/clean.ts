@@ -13,18 +13,24 @@ type Word = { text: string; start: number; end: number };
 export const FILLERS: Record<string, string[]> = {
   en: ["um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "hmm", "hm", "mm", "mhm"],
   fr: ["euh", "euhh", "heu", "hum", "hmm", "bah", "ben", "euhm"],
-  es: ["eh", "em", "ehm", "mmm", "este", "hmm"],
+  es: ["eh", "em", "ehm", "mmm", "hmm"],
   de: ["äh", "ähm", "öh", "öhm", "hm", "hmm", "ehm"],
   it: ["ehm", "uhm", "eh", "ehh", "mmm"],
   pt: ["ãh", "ahn", "hum", "hmm", "eh", "uhm"],
   nl: ["eh", "ehm", "uh", "uhm", "hmm"],
   sv: ["eh", "öh", "ehm", "hmm"],
   pl: ["yyy", "eee", "hmm", "em"],
-  tr: ["ıı", "eee", "hmm", "şey"],
+  tr: ["ıı", "eee", "hmm"],
   ru: ["э", "ээ", "эм", "мм", "хм"],
-  ja: ["えー", "えーと", "あの", "あのー", "うーん"],
-  zh: ["嗯", "呃", "那个"],
-  ko: ["음", "어", "그"],
+  ja: ["えー", "えーと", "あのー", "うーん"],
+  zh: ["嗯", "呃"],
+  ko: ["음", "어"],
+};
+
+/** English sounds that are ordinary words elsewhere: "um" (around, a, about), "er" (he, there, is). */
+const WORDS: Record<string, string[]> = {
+  um: ["de", "pt", "is"],
+  er: ["de", "nl", "da", "sv", "no", "nb", "nn", "is", "tr"],
 };
 
 /** The word without its punctuation, lower-cased. */
@@ -39,7 +45,8 @@ export function isFiller(text: string, language = "en"): boolean {
   const w = bare(text);
   if (!w) return false;
   const lang = language.toLowerCase().split(/[-_]/)[0] ?? "en";
-  return (FILLERS[lang] ?? FILLERS.en ?? []).includes(w) || (FILLERS.en ?? []).includes(w);
+  if (FILLERS[lang]?.includes(w)) return true;
+  return (FILLERS.en ?? []).includes(w) && !WORDS[w]?.includes(lang);
 }
 
 /** A gap longer than this after a removed word stays (it was a pause, handled on its own). */
