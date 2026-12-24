@@ -424,15 +424,20 @@ export async function getMedia(projectId: string, key: string, type = ""): Promi
   return blob ?? file ?? null;
 }
 
-/** Every media file whose key ends with `suffix`, in any project's folder. */
+/** Every media file whose key ends with `suffix`, in any project's folder or in IndexedDB. */
 export async function mediaKeys(suffix: string): Promise<{ projectId: string; key: string }[]> {
   const out: { projectId: string; key: string }[] = [];
   const projects = await projectsDir(false);
-  if (!projects) return out;
-  for await (const [projectId, entry] of projects.entries()) {
-    if (entry.kind !== "directory") continue;
-    for await (const key of (entry as FileSystemDirectoryHandle).keys())
-      if (key.endsWith(suffix)) out.push({ projectId, key });
+  if (projects)
+    for await (const [projectId, entry] of projects.entries()) {
+      if (entry.kind !== "directory") continue;
+      for await (const key of (entry as FileSystemDirectoryHandle).keys())
+        if (key.endsWith(suffix)) out.push({ projectId, key });
+    }
+  for (const id of await done((await store("media")).getAllKeys())) {
+    const [projectId = "", key = ""] = String(id).split(":");
+    if (key.endsWith(suffix) && !out.some((x) => x.projectId === projectId && x.key === key))
+      out.push({ projectId, key });
   }
   return out;
 }

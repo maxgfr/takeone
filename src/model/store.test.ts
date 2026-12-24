@@ -131,7 +131,10 @@ describe("media on an origin shared by several sites", () => {
     expect(await (await getMedia("p1", "c1-screen", "video/mp4"))?.text()).toBe("one;two;");
     await putMedia("p1", "c1-poster", new Blob(["still"]));
     expect(await (await getMedia("p1", "c1-poster"))?.text()).toBe("still");
-    expect(await mediaKeys("")).toEqual([]);
+    expect(at("takeone", "projects", "p1", "c1-screen")).toBeUndefined();
+    // They are found there too: a take to recover may be one of them.
+    await putMedia("p1", "c1-take", new Blob(["{}"]));
+    expect(await mediaKeys("-take")).toEqual([{ projectId: "p1", key: "c1-take" }]);
     // One recorded when an empty file was left in its place.
     await put(["takeone", "projects", "p1", "c1-screen"], "");
     expect(await (await getMedia("p1", "c1-screen", "video/mp4"))?.text()).toBe("one;two;");
@@ -182,7 +185,6 @@ describe("saving a project", () => {
     const fresh = await saveProject(emptyProject("New"));
     expect(storedIn("projects").get(fresh.id)).toMatchObject({ title: "New" });
   });
-});
 
   it("is not done until it is really stored", async () => {
     const p = await saveProject(emptyProject("Kept"));
@@ -193,3 +195,4 @@ describe("saving a project", () => {
     await saveProject({ ...p, title: "Again" });
     expect(storedIn("projects").get(p.id)).toMatchObject({ title: "Again" });
   });
+});

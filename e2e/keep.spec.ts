@@ -177,6 +177,37 @@ test("what comes to a tab in the background goes to the video as another tab edi
   await expect(other.locator(".w")).toHaveCount(1);
 });
 
+test("a take a closed tab left comes back where the browser cannot write files", async ({
+  page,
+  context,
+}) => {
+  await allow(context);
+  await context.addInitScript(() => {
+    delete (FileSystemFileHandle.prototype as { createWritable?: unknown }).createWritable;
+  });
+  // The tab closes once the files are written, before the video is saved.
+  await page.addInitScript(() => {
+    const open = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (...args) {
+      if (args[0] !== "projects" || args[1] !== "readwrite") return open.apply(this, args);
+      (window as { saving?: boolean }).saving = true;
+      // Never answered.
+      return { objectStore: () => ({ get: () => ({}) }) } as unknown as IDBTransaction;
+    };
+  });
+  await start(page, "Not saved yet");
+  await page.waitForTimeout(2500);
+  await page.getByRole("button", { name: /Stop/ }).first().click();
+  await page.waitForFunction(() => (window as { saving?: boolean }).saving);
+  await page.close();
+
+  const other = await context.newPage();
+  await other.goto("./");
+  await expect(other.locator(".toast")).toContainText("Not saved yet", { timeout: 15_000 });
+  await other.getByRole("button", { name: /^Not saved yet/ }).click();
+  expect(await length(other)).toBeGreaterThanOrEqual(1);
+});
+
 test("a project this version cannot read keeps its files", async ({ page, context }) => {
   await allow(context);
   await record(page, "From later");
@@ -235,6 +266,24 @@ test("the editor answers the keyboard, and shares only its own video", async ({
   await expect(share).toBeVisible();
   await page.keyboard.press("Escape");
 
+  // Edited since, it is not the last video any more: what was cut must not be shared.
+  const video = page.getByRole("slider", { name: "Position in the video" });
+  const box = await video.boundingBox();
+  if (!box) throw new Error("no timeline");
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Cut", exact: true }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Share a live link" })).toBeVisible();
+  await expect(share).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(share).toBeVisible();
+  await page.keyboard.press("Escape");
+
   // Another project, in the same visit.
   await page.getByRole("button", { name: "Home" }).click();
   await page.getByRole("link", { name: "Record", exact: true }).click();
@@ -258,21 +307,3 @@ test("the editor fits a phone", async ({ page, context }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await expect(page.getByRole("button", { name: "Export", exact: true })).toBeInViewport();
 });
-  // Edited since, it is not the last video any more: what was cut must not be shared.
-  const video = page.getByRole("slider", { name: "Position in the video" });
-  const box = await video.boundingBox();
-  if (!box) throw new Error("no timeline");
-  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, { steps: 4 });
-  await page.mouse.up();
-  await page.getByRole("button", { name: "Cut", exact: true }).click();
-  await page.getByRole("button", { name: "Export", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Share a live link" })).toBeVisible();
-  await expect(share).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Undo" }).click();
-  await page.getByRole("button", { name: "Export", exact: true }).click();
-  await expect(share).toBeVisible();
-  await page.keyboard.press("Escape");
-
