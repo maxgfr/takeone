@@ -364,16 +364,18 @@ export function Record({ projectId }: { projectId: string | null }) {
         mic: p.mic,
       });
       const id = projectId ?? emptyProject().id;
-      session = await RecordingSession.create(id, sources, () => void stop());
+      const mine = await RecordingSession.create(id, sources, () => void stop());
+      session = mine;
       const text = p.prompter ? script.value : "";
       pipOpen.value = await openPip(() => void stop(), text, p.wpm);
       status.value = "countdown";
       for (let n = 3; n > 0; n--) {
         count.value = n;
         await new Promise((r) => setTimeout(r, 1000));
-        if (!session) return;
+        // Discarded, and maybe another one started since.
+        if (session !== mine) return;
       }
-      await session.start(
+      await mine.start(
         title.value.trim() || "Untitled video",
         p.voiceForText && p.mic !== null ? "none" : "take",
       );

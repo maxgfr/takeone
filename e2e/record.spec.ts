@@ -135,3 +135,21 @@ test("a take's files live under takeone/ in the shared OPFS, and older ones move
   expect(await list(["projects"])).toEqual(["not-takeone"]);
   await expect(page.getByLabel("Preview")).toBeVisible();
 });
+
+test("a take discarded in the countdown does not start the next one", async ({ page, context }) => {
+  await context.grantPermissions(["camera", "microphone"]);
+  await page.goto("./#/record");
+  await page.getByLabel("Name").fill("Second try");
+  await page.getByLabel("Screen").uncheck();
+  await page.getByLabel("Camera", { exact: true }).selectOption("");
+  await page.getByLabel("Microphone", { exact: true }).selectOption("none");
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.locator(".countdown")).toHaveText("3", { timeout: 10_000 });
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(3000);
+  await expect(page.locator(".toast-error")).toHaveCount(0);
+  await page.getByRole("button", { name: /Stop/ }).first().click();
+  await expect(page.getByLabel("Title")).toHaveValue("Second try", { timeout: 20_000 });
+});
