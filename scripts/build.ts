@@ -45,6 +45,7 @@ function headInject(): string {
     `<meta name="referrer" content="no-referrer" />`,
     `<meta name="color-scheme" content="dark light" />`,
     `<meta name="theme-color" content="#14121a" />`,
+    `<link rel="icon" href="./favicon.ico" sizes="48x48" />`,
     `<link rel="icon" href="./icon.svg" type="image/svg+xml" />`,
   ].join("\n    ");
 }
